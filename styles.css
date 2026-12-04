@@ -757,6 +757,10 @@ button {
 .person-node {
   position: absolute;
   width: 224px;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   border-radius: 18px;
   padding: 13px 14px 12px;
   border: 1.5px solid var(--neutral-border);

@@ -7,9 +7,9 @@
   const DEMO_TREE_ID = "__demo__";
   const CARD_W = 224;
   const CARD_H = 136;
-  const COUPLE_GAP = 36;
-  const UNIT_GAP = 54;
-  const LEVEL_GAP = 132;
+  const COUPLE_GAP = 32;
+  const UNIT_GAP = 64;
+  const LEVEL_GAP = 136;
 
   // --- Состояние приложения ---
   let workspace = {
@@ -843,65 +843,269 @@
       });
       syncTempPos();
 
-      // Несколько итераций сглаживания (сверху вниз и снизу вверх)
-      for (let pass = 0; pass < 4; pass++) {
-        // Сверху вниз: ориентируемся на родителей (и подстраиваем порядок внутри пары, чтобы ветки не перекрещивались)
-        for (let g = 1; g < numGens; g++) {
-          const units = genUnits[g];
-          const avgParentXForMember = (mid) => {
-            const p = byId.get(mid);
-            const xs = (p.parentIds || []).map((pid) => memberCenterX(pid, tempPos)).filter((v) => v !== null);
-            return xs.length > 0 ? xs.reduce((s, v) => s + v, 0) / xs.length : null;
-          };
+      const getUnitParentTarget = (u) => {
+        const parentXs = [];
+        u.members.forEach((mid) => {
+          const p = byId.get(mid);
+          (p.parentIds || []).forEach((pid) => {
+            const cx = memberCenterX(pid, tempPos);
+            if (cx !== null) parentXs.push(cx);
+          });
+        });
+        return parentXs.length > 0 ? parentXs.reduce((s, v) => s + v, 0) / parentXs.length : null;
+      };
 
-          units.forEach((u) => {
-            if (u.members.length === 2) {
-              const x0 = avgParentXForMember(u.members[0]);
-              const x1 = avgParentXForMember(u.members[1]);
-              if (x0 !== null && x1 !== null && x0 > x1 + 1) {
-                u.members = [u.members[1], u.members[0]];
-              }
+      const getUnitChildTarget = (u) => {
+        const childXs = [];
+        u.members.forEach((mid) => {
+          compIds.forEach((cid) => {
+            const ch = byId.get(cid);
+            if ((ch.parentIds || []).includes(mid)) {
+              const cx = memberCenterX(cid, tempPos);
+              if (cx !== null) childXs.push(cx);
             }
           });
+        });
+        return childXs.length > 0 ? childXs.reduce((s, v) => s + v, 0) / childXs.length : null;
+      };
 
+      const orientCouplesInRow = (units) => {
+        const avgParentXForMember = (mid) => {
+          const p = byId.get(mid);
+          const xs = (p.parentIds || []).map((pid) => memberCenterX(pid, tempPos)).filter((v) => v !== null);
+          return xs.length > 0 ? xs.reduce((s, v) => s + v, 0) / xs.length : null;
+        };
+
+        units.forEach((u) => {
+          if (u.members.length !== 2) return;
+          const x0 = avgParentXForMember(u.members[0]);
+          const x1 = avgParentXForMember(u.members[1]);
+          if (x0 !== null && x1 !== null) {
+            if (x0 > x1 + 1) u.members = [u.members[1], u.members[0]];
+          } else if (x0 !== null && x1 === null) {
+            // Если родители есть только у левого супруга, ставим его на сторону ближе к его родителям
+            if (x0 > unitCenter(u) + 40) u.members = [u.members[1], u.members[0]];
+          } else if (x1 !== null && x0 === null) {
+            if (x1 < unitCenter(u) - 40) u.members = [u.members[1], u.members[0]];
+          }
+        });
+      };
+
+      // Несколько итераций сглаживания (сверху вниз и снизу вверх)
+      for (let pass = 0; pass < 5; pass++) {
+        // Сверху вниз: ориентируемся на родителей
+        for (let g = 1; g < numGens; g++) {
+          const units = genUnits[g];
+          orientCouplesInRow(units);
           const targets = units.map((u, idx) => {
-            const parentXs = [];
-            u.members.forEach((mid) => {
-              const p = byId.get(mid);
-              (p.parentIds || []).forEach((pid) => {
-                const cx = memberCenterX(pid, tempPos);
-                if (cx !== null) parentXs.push(cx);
-              });
-            });
-            if (parentXs.length > 0) {
-              return parentXs.reduce((s, v) => s + v, 0) / parentXs.length;
-            }
-            return unitCenter(u) + idx * 0.01;
+            const pt = getUnitParentTarget(u);
+            if (pt !== null) return pt;
+            const ct = getUnitChildTarget(u);
+            return ct !== null ? ct : unitCenter(u) + idx * 0.01;
           });
           layoutRowFromTargets(units, targets);
           syncTempPos();
         }
 
-        // Снизу вверх: центрируем родителей над их детьми
+        // Снизу вверх: центрируем родителей над их детьми, сохраняя привязку к родителям сверху
         for (let g = numGens - 2; g >= 0; g--) {
           const units = genUnits[g];
           const targets = units.map((u, idx) => {
-            const childXs = [];
-            u.members.forEach((mid) => {
-              compIds.forEach((cid) => {
-                const ch = byId.get(cid);
-                if ((ch.parentIds || []).includes(mid)) {
-                  const cx = memberCenterX(cid, tempPos);
-                  if (cx !== null) childXs.push(cx);
-                }
-              });
-            });
-            if (childXs.length > 0) {
-              return childXs.reduce((s, v) => s + v, 0) / childXs.length;
-            }
+            const ct = getUnitChildTarget(u);
+            const pt = getUnitParentTarget(u);
+            if (ct !== null && pt !== null) return ct * 0.65 + pt * 0.35;
+            if (ct !== null) return ct;
+            if (pt !== null) return pt;
             return unitCenter(u) + idx * 0.01;
           });
           layoutRowFromTargets(units, targets);
+          syncTempPos();
+        }
+      }
+
+      // Финальный проход сверху вниз, чтобы дети без собственных детей не отрывались от своих родителей
+      for (let g = 1; g < numGens; g++) {
+        const units = genUnits[g];
+        orientCouplesInRow(units);
+        const targets = units.map((u, idx) => {
+          const pt = getUnitParentTarget(u);
+          const ct = getUnitChildTarget(u);
+          if (pt !== null && ct !== null) return pt * 0.72 + ct * 0.28;
+          if (pt !== null) return pt;
+          if (ct !== null) return ct;
+          return unitCenter(u) + idx * 0.01;
+        });
+        layoutRowFromTargets(units, targets);
+        syncTempPos();
+      }
+
+      // Оптимизация перестановок (2-opt): минимизируем пересечения линий и длину перекладин
+      const unitOfMember = new Map();
+      const refreshUnitLookup = () => {
+        genUnits.forEach((units) => units.forEach((u) => u.members.forEach((m) => unitOfMember.set(m, u))));
+      };
+      refreshUnitLookup();
+
+      const packRowInOrder = (units) => {
+        const targets = units.map((u) => {
+          const pt = getUnitParentTarget(u);
+          const ct = getUnitChildTarget(u);
+          if (pt !== null && ct !== null) return (pt + ct) / 2;
+          if (pt !== null) return pt;
+          if (ct !== null) return ct;
+          return unitCenter(u);
+        });
+        units.forEach((u, idx) => {
+          u.x = targets[idx] - u.width / 2;
+        });
+        for (let i = 1; i < units.length; i++) {
+          const minX = units[i - 1].x + units[i - 1].width + UNIT_GAP;
+          if (units[i].x < minX) units[i].x = minX;
+        }
+        if (units.length > 0) {
+          const avgShift =
+            units.reduce((acc, u, idx) => acc + (targets[idx] - unitCenter(u)), 0) / units.length;
+          const testX = units.map((u) => u.x + avgShift);
+          let ok = true;
+          for (let i = 1; i < testX.length; i++) {
+            if (testX[i] < testX[i - 1] + units[i - 1].width + UNIT_GAP - 0.1) ok = false;
+          }
+          if (ok) units.forEach((u, i) => (u.x = testX[i]));
+        }
+      };
+
+      const scoreComponentLayout = () => {
+        let crossings = 0;
+        let span = 0;
+        const segmentsByGen = Array.from({ length: numGens }, () => []);
+
+        compIds.forEach((cid) => {
+          const ch = byId.get(cid);
+          const validParents = (ch.parentIds || []).filter((pid) => compSet.has(pid));
+          if (validParents.length === 0) return;
+          const p0 = validParents[0];
+          const pg = gen.get(p0);
+          const cg = gen.get(cid);
+          if (pg === undefined || cg === undefined) return;
+          const pUnit = unitOfMember.get(p0);
+          let px = memberCenterX(p0, tempPos);
+          if (validParents.length === 2) {
+            const p1 = validParents[1];
+            const px1 = memberCenterX(p1, tempPos);
+            if (px !== null && px1 !== null) px = (px + px1) / 2;
+          }
+          const cx = memberCenterX(cid, tempPos);
+          if (px === null || cx === null) return;
+          span += Math.abs(px - cx);
+          if (cg === pg + 1) {
+            segmentsByGen[pg].push({ px, cx, pKey: [...validParents].sort().join("_"), pUnit });
+          }
+        });
+
+        segmentsByGen.forEach((segs) => {
+          for (let i = 0; i < segs.length; i++) {
+            for (let j = i + 1; j < segs.length; j++) {
+              const a = segs[i];
+              const b = segs[j];
+              if (a.pKey === b.pKey) continue;
+              if ((a.px < b.px - 1 && a.cx > b.cx + 1) || (a.px > b.px + 1 && a.cx < b.cx - 1)) {
+                crossings += 1;
+              }
+            }
+          }
+        });
+
+        return { crossings, span };
+      };
+
+      const isBetterScore = (cand, cur) =>
+        cand.crossings < cur.crossings || (cand.crossings === cur.crossings && cand.span < cur.span - 4);
+
+      const snapshotGenUnits = () =>
+        genUnits.map((units) => ({
+          order: [...units],
+          xs: units.map((u) => u.x),
+          members: units.map((u) => [...u.members])
+        }));
+
+      const restoreGenUnits = (snap) => {
+        snap.forEach((s, g) => {
+          genUnits[g] = [...s.order];
+          genUnits[g].forEach((u, k) => {
+            u.x = s.xs[k];
+            u.members = [...s.members[k]];
+          });
+        });
+        syncTempPos();
+      };
+
+      const cascadeDownFrom = (startG) => {
+        for (let gg = startG + 1; gg < numGens; gg++) {
+          const uList = genUnits[gg];
+          orientCouplesInRow(uList);
+          const targets = uList.map((u, idx) => {
+            const pt = getUnitParentTarget(u);
+            if (pt !== null) return pt;
+            const ct = getUnitChildTarget(u);
+            return ct !== null ? ct : unitCenter(u) + idx * 0.01;
+          });
+          layoutRowFromTargets(uList, targets);
+          syncTempPos();
+        }
+      };
+
+      let bestScore = scoreComponentLayout();
+      for (let round = 0; round < 3; round++) {
+        let improved = false;
+        for (let g = 0; g < numGens; g++) {
+          // Пробуем разворот пар (муж/жена)
+          for (let i = 0; i < genUnits[g].length; i++) {
+            const u = genUnits[g][i];
+            if (u.members.length !== 2) continue;
+            const snap = snapshotGenUnits();
+            u.members = [u.members[1], u.members[0]];
+            syncTempPos();
+            cascadeDownFrom(g);
+            const candScore = scoreComponentLayout();
+            if (isBetterScore(candScore, bestScore)) {
+              bestScore = candScore;
+              improved = true;
+            } else {
+              restoreGenUnits(snap);
+            }
+          }
+
+          // Пробуем перенести каждый юнит на любую позицию в ряду (с каскадным пересчётом нижних поколений)
+          const rowLen = genUnits[g].length;
+          if (rowLen <= 10) {
+            for (let i = 0; i < rowLen; i++) {
+              for (let j = 0; j < rowLen; j++) {
+                if (i === j) continue;
+                const snap = snapshotGenUnits();
+                const moved = genUnits[g].splice(i, 1)[0];
+                genUnits[g].splice(j, 0, moved);
+                packRowInOrder(genUnits[g]);
+                syncTempPos();
+                cascadeDownFrom(g);
+                const candScore = scoreComponentLayout();
+                if (isBetterScore(candScore, bestScore)) {
+                  bestScore = candScore;
+                  improved = true;
+                  break;
+                } else {
+                  restoreGenUnits(snap);
+                }
+              }
+            }
+          }
+        }
+        if (!improved) break;
+      }
+
+      // Финальное мягкое выравнивание без изменения найденного порядка
+      for (let pass = 0; pass < 2; pass++) {
+        for (let g = 0; g < numGens; g++) {
+          packRowInOrder(genUnits[g]);
           syncTempPos();
         }
       }
@@ -1634,10 +1838,10 @@
       const { minX, minY, maxX, maxY } = layoutResult.bounds;
       const treeW = Math.max(240, maxX - minX);
       const treeH = Math.max(160, maxY - minY);
-      const pad = 80;
+      const pad = 64;
       const sx = (rect.width - pad * 2) / treeW;
       const sy = (rect.height - pad * 2) / treeH;
-      const scale = Math.max(0.35, Math.min(1.12, sx, sy));
+      const scale = Math.max(0.14, Math.min(1.12, sx, sy));
 
       targetCam.scale = scale;
       targetCam.x = rect.width / 2 - ((minX + maxX) / 2) * scale;
@@ -1670,7 +1874,7 @@
     const px = clientX - rect.left;
     const py = clientY - rect.top;
 
-    const newScale = Math.max(0.28, Math.min(2.1, targetCam.scale * factor));
+    const newScale = Math.max(0.12, Math.min(2.1, targetCam.scale * factor));
     const ratio = newScale / targetCam.scale;
 
     targetCam.x = px - (px - targetCam.x) * ratio;
