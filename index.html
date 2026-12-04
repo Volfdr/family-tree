@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Семейное дерево</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Атмосферный фон с лёгким ботаническим узором -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-glow ambient-glow--warm"></div>
+    <div class="ambient-glow ambient-glow--sage"></div>
+    <svg class="botanical-sprig botanical-sprig--tl" viewBox="0 0 260 260" fill="none">
+      <path d="M18 238C58 175 112 122 214 58" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M58 184C35 162 28 134 42 108C66 124 72 156 58 184Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.06"/>
+      <path d="M92 150C76 122 80 94 102 74C118 98 114 130 92 150Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.06"/>
+      <path d="M132 115C124 88 136 62 160 48C168 74 156 102 132 115Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.06"/>
+      <path d="M74 172C102 182 130 176 152 156C128 142 98 148 74 172Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.05"/>
+      <path d="M114 132C144 138 172 128 190 106C166 96 136 106 114 132Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.05"/>
+      <path d="M164 88C188 88 210 76 224 58C202 52 180 64 164 88Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.05"/>
+    </svg>
+    <svg class="botanical-sprig botanical-sprig--br" viewBox="0 0 260 260" fill="none">
+      <path d="M242 22C202 85 148 138 46 202" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M202 76C225 98 232 126 218 152C194 136 188 104 202 76Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.06"/>
+      <path d="M168 110C184 138 180 166 158 186C142 162 146 130 168 110Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.06"/>
+      <path d="M128 145C136 172 124 198 100 212C92 186 104 158 128 145Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.06"/>
+      <path d="M186 88C158 78 130 84 108 104C132 118 162 112 186 88Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.05"/>
+      <path d="M146 128C116 122 88 132 70 154C94 164 124 154 146 128Z" stroke="currentColor" stroke-width="1.15" fill="currentColor" fill-opacity="0.05"/>
+    </svg>
+  </div>
+
+  <!-- Верхняя панель -->
+  <header class="topbar">
+    <div class="topbar__left">
+      <div class="brand">
+        <span class="brand__icon" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <path d="M14 24V12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M14 16C14 11 9 9 6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M14 14C14 10 19 8 22 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="14" cy="7" r="3" fill="#6F8C76" fill-opacity="0.25" stroke="#536E5A" stroke-width="1.5"/>
+            <circle cx="6" cy="7" r="2.5" fill="#C97364" fill-opacity="0.28" stroke="#B65D4E" stroke-width="1.5"/>
+            <circle cx="22" cy="6" r="2.5" fill="#5B859C" fill-opacity="0.28" stroke="#476E84" stroke-width="1.5"/>
+          </svg>
+        </span>
+        <div class="brand__text">
+          <input
+            id="treeTitleInput"
+            class="brand__title-input"
+            type="text"
+            value="Семейное дерево"
+            aria-label="Название семейного дерева"
+            maxlength="48"
+          />
+          <div class="brand__meta">
+            <span id="memberCountLabel">0 человек</span>
+            <span class="meta-dot">·</span>
+            <span id="saveStatus" class="save-status">Сохранено</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar__center">
+      <div class="segmented" role="tablist" aria-label="Режим просмотра">
+        <button id="viewTreeBtn" class="segmented__btn is-active" type="button" role="tab" aria-selected="true">
+          Древо
+        </button>
+        <button id="viewListBtn" class="segmented__btn" type="button" role="tab" aria-selected="false">
+          Список
+        </button>
+      </div>
+
+      <label class="search-box">
+        <svg class="search-box__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <input id="searchInput" type="search" placeholder="Найти по имени или роли..." autocomplete="off" />
+      </label>
+    </div>
+
+    <div class="topbar__right">
+      <div class="save-menu-wrap">
+        <button id="saveMenuBtn" class="btn btn--ghost" type="button" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3h7.88a1.5 1.5 0 0 1 1.06.44l2.12 2.12a1.5 1.5 0 0 1 .44 1.06V15.5A1.5 1.5 0 0 1 15.5 17h-10A1.5 1.5 0 0 1 4 15.5v-11Z" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M7 3v4h5V3M7 17v-5h6v5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+          <span>Сохранить</span>
+        </button>
+        <div id="saveDropdown" class="dropdown" hidden>
+          <button id="exportJsonBtn" class="dropdown__item" type="button">
+            <span>Скачать файл (.json)</span>
+            <small>Надёжная копия со всеми фото</small>
+          </button>
+          <button id="importJsonBtn" class="dropdown__item" type="button">
+            <span>Загрузить из файла (.json)</span>
+            <small>Восстановить сохранённое дерево</small>
+          </button>
+          <button id="copyShareLinkBtn" class="dropdown__item" type="button">
+            <span>Скопировать ссылку на дерево</span>
+            <small>Открыть на другом устройстве</small>
+          </button>
+          <button id="exportPngBtn" class="dropdown__item" type="button">
+            <span>Сохранить как картинку (.png)</span>
+            <small>Удобно для печати и отправки</small>
+          </button>
+          <div class="dropdown__divider"></div>
+          <button id="resetDemoBtn" class="dropdown__item" type="button">
+            <span>Показать пример семьи</span>
+            <small>Загрузить образец из 3 поколений</small>
+          </button>
+          <button id="clearTreeBtn" class="dropdown__item dropdown__item--danger" type="button">
+            <span>Очистить всё</span>
+            <small>Начать своё дерево с чистого листа</small>
+          </button>
+        </div>
+        <input id="importFileInput" type="file" accept=".json,application/json" hidden />
+      </div>
+
+      <button id="addPersonBtn" class="btn btn--primary" type="button">
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span>Добавить</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Основная область -->
+  <main class="workspace">
+    <!-- Режим "Древо" -->
+    <section id="treeView" class="tree-view" aria-label="Схема семейного дерева">
+      <div id="canvasViewport" class="canvas-viewport">
+        <div id="canvasGrid" class="canvas-grid" aria-hidden="true"></div>
+        <div id="canvasWorld" class="canvas-world">
+          <svg id="connectorsSvg" class="connectors-svg" aria-hidden="true"></svg>
+          <div id="nodesLayer" class="nodes-layer"></div>
+        </div>
+      </div>
+
+      <!-- Пустое состояние -->
+      <div id="emptyState" class="empty-state" hidden>
+        <div class="empty-state__card">
+          <div class="empty-state__illus" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="28" fill="#6F8C76" fill-opacity="0.1"/>
+              <path d="M32 48V24" stroke="#5B7661" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M32 34C26 30 22 25 20 19" stroke="#5B7661" stroke-width="2" stroke-linecap="round"/>
+              <path d="M32 30C38 26 42 22 44 17" stroke="#5B7661" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="20" cy="18" r="4.5" fill="#FBEAE6" stroke="#C97364" stroke-width="1.8"/>
+              <circle cx="44" cy="17" r="4.5" fill="#E8F2F6" stroke="#5B859C" stroke-width="1.8"/>
+              <circle cx="32" cy="18" r="5" fill="#F1F5EF" stroke="#6F8C76" stroke-width="1.8"/>
+            </svg>
+          </div>
+          <h2>Здесь пока пусто</h2>
+          <p>Добавьте первого человека — например, себя, маму или бабушку — и дерево начнёт складываться.</p>
+          <div class="empty-state__actions">
+            <button id="emptyAddBtn" class="btn btn--primary" type="button">Добавить человека</button>
+            <button id="emptyDemoBtn" class="btn btn--ghost" type="button">Загрузить пример</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Легенда цветов -->
+      <div class="legend-pill" aria-label="Обозначения цветов">
+        <span class="legend-item">
+          <span class="legend-dot legend-dot--female"></span>
+          Женщины
+        </span>
+        <span class="legend-item">
+          <span class="legend-dot legend-dot--male"></span>
+          Мужчины
+        </span>
+        <span class="legend-item">
+          <span class="legend-dot legend-dot--neutral"></span>
+          Не указан
+        </span>
+      </div>
+
+      <!-- Управление масштабом -->
+      <div class="zoom-controls" aria-label="Масштаб схемы">
+        <button id="zoomOutBtn" class="icon-btn" type="button" title="Уменьшить" aria-label="Уменьшить">
+          <svg viewBox="0 0 20 20" fill="none"><path d="M5 10h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button id="zoomResetBtn" class="zoom-percent" type="button" title="Показать всё дерево">
+          100%
+        </button>
+        <button id="zoomInBtn" class="icon-btn" type="button" title="Увеличить" aria-label="Увеличить">
+          <svg viewBox="0 0 20 20" fill="none"><path d="M10 5v10M5 10h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <span class="zoom-divider"></span>
+        <button id="fitViewBtn" class="icon-btn" type="button" title="Вписать всё дерево в экран" aria-label="Вписать всё дерево">
+          <svg viewBox="0 0 20 20" fill="none">
+            <path d="M3.5 7V4.5a1 1 0 0 1 1-1H7M13 3.5h2.5a1 1 0 0 1 1 1V7M16.5 13v2.5a1 1 0 0 1-1 1H13M7 16.5H4.5a1 1 0 0 1-1-1V13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Режим "Список" -->
+    <section id="listView" class="list-view" hidden aria-label="Список членов семьи">
+      <div class="list-view__inner">
+        <div class="list-filters">
+          <div class="filter-chips" id="genderFilterChips">
+            <button class="chip is-active" data-filter="all" type="button">Все</button>
+            <button class="chip" data-filter="female" type="button">Женщины</button>
+            <button class="chip" data-filter="male" type="button">Мужчины</button>
+          </div>
+          <span id="listCountHint" class="list-count-hint"></span>
+        </div>
+        <div id="listGrid" class="list-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Выдвижная карточка человека -->
+  <aside id="detailDrawer" class="drawer" aria-hidden="true">
+    <div class="drawer__backdrop" id="drawerBackdrop"></div>
+    <div class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <button id="closeDrawerBtn" class="icon-btn drawer__close" type="button" aria-label="Закрыть карточку">
+        <svg viewBox="0 0 20 20" fill="none"><path d="M5.5 5.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div id="drawerContent" class="drawer__content"></div>
+    </div>
+  </aside>
+
+  <!-- Модальное окно добавления / редактирования -->
+  <div id="personModal" class="modal" hidden aria-hidden="true">
+    <div class="modal__backdrop" id="modalBackdrop"></div>
+    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal__header">
+        <div>
+          <h2 id="modalTitle">Добавить человека</h2>
+          <p class="modal__subtitle">Заполните только то, что знаете — остальные поля можно оставить пустыми.</p>
+        </div>
+        <button id="closeModalBtn" class="icon-btn" type="button" aria-label="Закрыть окно">
+          <svg viewBox="0 0 20 20" fill="none"><path d="M5.5 5.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <form id="personForm" class="person-form" novalidate>
+        <input type="hidden" id="fieldId" />
+
+        <!-- Фото и основные поля -->
+        <div class="form-top-row">
+          <div class="photo-uploader">
+            <label for="fieldPhoto" class="photo-drop" id="photoDropZone">
+              <img id="photoPreview" class="photo-drop__img" alt="Предпросмотр фото" hidden />
+              <div id="photoPlaceholder" class="photo-drop__placeholder">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="9" r="3.5" stroke="currentColor" stroke-width="1.6"/>
+                  <path d="M5.5 19.5c1.3-3.2 3.7-4.5 6.5-4.5s5.2 1.3 6.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <span>Загрузить фото</span>
+              </div>
+              <input id="fieldPhoto" type="file" accept="image/*" hidden />
+            </label>
+            <button id="removePhotoBtn" class="link-btn" type="button" hidden>Удалить фото</button>
+          </div>
+
+          <div class="form-main-fields">
+            <div class="form-group">
+              <label for="fieldName">Имя</label>
+              <input id="fieldName" type="text" placeholder="Например: Анна Петровна (необязательно)" maxlength="80" />
+            </div>
+
+            <div class="form-group">
+              <label for="fieldRole">Кто этот человек в семье</label>
+              <input id="fieldRole" type="text" placeholder="Например: Бабушка, Мама, Дядя" maxlength="50" />
+              <div class="quick-roles" id="quickRoles">
+                <button type="button" class="role-pill" data-role="Бабушка" data-gender="female">Бабушка</button>
+                <button type="button" class="role-pill" data-role="Дедушка" data-gender="male">Дедушка</button>
+                <button type="button" class="role-pill" data-role="Мама" data-gender="female">Мама</button>
+                <button type="button" class="role-pill" data-role="Папа" data-gender="male">Папа</button>
+                <button type="button" class="role-pill" data-role="Супруга" data-gender="female">Супруга</button>
+                <button type="button" class="role-pill" data-role="Супруг" data-gender="male">Супруг</button>
+                <button type="button" class="role-pill" data-role="Дочь" data-gender="female">Дочь</button>
+                <button type="button" class="role-pill" data-role="Сын" data-gender="male">Сын</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Пол -->
+        <div class="form-group">
+          <span class="form-label">Пол</span>
+          <div class="gender-picker" role="radiogroup" aria-label="Пол">
+            <label class="gender-option gender-option--female">
+              <input type="radio" name="gender" value="female" />
+              <span class="gender-option__box">
+                <span class="gender-swatch gender-swatch--female"></span>
+                Женский
+              </span>
+            </label>
+            <label class="gender-option gender-option--male">
+              <input type="radio" name="gender" value="male" />
+              <span class="gender-option__box">
+                <span class="gender-swatch gender-swatch--male"></span>
+                Мужской
+              </span>
+            </label>
+            <label class="gender-option gender-option--neutral">
+              <input type="radio" name="gender" value="" checked />
+              <span class="gender-option__box">
+                <span class="gender-swatch gender-swatch--neutral"></span>
+                Не указывать
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Возраст и дата рождения -->
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="fieldBirthDate">Дата рождения</label>
+            <input id="fieldBirthDate" type="text" placeholder="Например: 14.05.1954 или просто 1954" maxlength="30" />
+          </div>
+          <div class="form-group">
+            <label for="fieldAge">Возраст</label>
+            <input id="fieldAge" type="text" placeholder="Например: 72 или посчитается сам" maxlength="20" />
+          </div>
+        </div>
+
+        <!-- Образование и работа -->
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="fieldEducation">Образование</label>
+            <input id="fieldEducation" type="text" placeholder="Школа, колледж, вуз..." maxlength="120" />
+          </div>
+          <div class="form-group">
+            <label for="fieldWork">Работа</label>
+            <input id="fieldWork" type="text" placeholder="Кем работает или работал(а)" maxlength="120" />
+          </div>
+        </div>
+
+        <!-- Краткая биография -->
+        <div class="form-group">
+          <label for="fieldBio">Краткая биография</label>
+          <textarea id="fieldBio" rows="3" placeholder="Откуда родом, чем увлекается, тёплые воспоминания..." maxlength="800"></textarea>
+        </div>
+
+        <!-- Связи в дереве -->
+        <div class="relations-section">
+          <div class="relations-section__title">Связи в семейном дереве</div>
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label for="fieldParent1">Родитель 1</label>
+              <select id="fieldParent1"></select>
+            </div>
+            <div class="form-group">
+              <label for="fieldParent2">Родитель 2</label>
+              <select id="fieldParent2"></select>
+            </div>
+            <div class="form-group">
+              <label for="fieldPartner">Супруг / супруга</label>
+              <select id="fieldPartner"></select>
+            </div>
+          </div>
+          <div class="form-group" id="childrenCheckGroup" hidden>
+            <span class="form-label">Дети</span>
+            <div id="childrenCheckboxes" class="children-checks"></div>
+          </div>
+        </div>
+
+        <div class="modal__footer">
+          <button id="deleteInModalBtn" class="btn btn--danger-ghost" type="button" hidden>Удалить</button>
+          <div class="modal__footer-right">
+            <button id="cancelModalBtn" class="btn btn--ghost" type="button">Отмена</button>
+            <button id="submitPersonBtn" class="btn btn--primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Всплывающие уведомления -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
