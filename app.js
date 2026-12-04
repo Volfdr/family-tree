@@ -1830,18 +1830,20 @@
     }
   }
 
-  function populateRelationSelects(excludeId = null) {
+  function populateRelationSelects(excludeId = null, currentPerson = null) {
     const others = state.people.filter((p) => p.id !== excludeId);
-    const optionsItems = others
-      .map((p) => {
-        const label = p.name ? `${p.name}${p.role ? ` (${p.role})` : ""}` : getPrimaryTitle(p);
-        return `<option value="${escapeHtml(p.id)}">${escapeHtml(label)}</option>`;
-      })
-      .join("");
+    const buildOptions = (list) =>
+      list
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(getPrimaryTitle(p))}</option>`)
+        .join("");
 
-    el.fieldParent1.innerHTML = `<option value="">— Не выбрана —</option>` + optionsItems;
-    el.fieldParent2.innerHTML = `<option value="">— Не выбран —</option>` + optionsItems;
-    el.fieldPartner.innerHTML = `<option value="">— Не выбран —</option>` + optionsItems;
+    const assignedParents = new Set((currentPerson && currentPerson.parentIds) || []);
+    const femaleOptions = others.filter((p) => p.gender === "female" || (!p.gender && assignedParents.has(p.id)));
+    const maleOptions = others.filter((p) => p.gender === "male" || (!p.gender && assignedParents.has(p.id)));
+
+    el.fieldParent1.innerHTML = `<option value="">— Не выбрана —</option>` + buildOptions(femaleOptions);
+    el.fieldParent2.innerHTML = `<option value="">— Не выбран —</option>` + buildOptions(maleOptions);
+    el.fieldPartner.innerHTML = `<option value="">— Не выбран —</option>` + buildOptions(others);
 
     if (others.length > 0) {
       el.childrenCheckGroup.hidden = false;
@@ -1909,6 +1911,7 @@
 
     if (relationType === "child") {
       el.modalTitle.textContent = `Добавить ребёнка (${getPrimaryTitle(src)})`;
+      populateRelationSelects(null, { parentIds: [src.id, src.partnerId].filter(Boolean) });
       if (src.gender === "male") {
         el.fieldParent2.value = src.id;
         if (src.partnerId) el.fieldParent1.value = src.partnerId;
@@ -1953,7 +1956,7 @@
     el.fieldIsSelf.checked = Boolean(p.isSelf);
     setGenderRadio(p.gender || "");
     setPhotoPreview(p.photo || "");
-    populateRelationSelects(p.id);
+    populateRelationSelects(p.id, p);
 
     const parents = (p.parentIds || []).map(getPersonById).filter(Boolean);
     const mom = parents.find((pr) => pr.gender === "female") || parents.find((pr) => pr.gender !== "male") || null;
