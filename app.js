@@ -1758,18 +1758,16 @@
 
   function populateRelationSelects(excludeId = null) {
     const others = state.people.filter((p) => p.id !== excludeId);
-    const optionsHtml =
-      `<option value="">— Не выбран —</option>` +
-      others
-        .map((p) => {
-          const label = p.name ? `${p.name}${p.role ? ` (${p.role})` : ""}` : getPrimaryTitle(p);
-          return `<option value="${escapeHtml(p.id)}">${escapeHtml(label)}</option>`;
-        })
-        .join("");
+    const optionsItems = others
+      .map((p) => {
+        const label = p.name ? `${p.name}${p.role ? ` (${p.role})` : ""}` : getPrimaryTitle(p);
+        return `<option value="${escapeHtml(p.id)}">${escapeHtml(label)}</option>`;
+      })
+      .join("");
 
-    el.fieldParent1.innerHTML = optionsHtml;
-    el.fieldParent2.innerHTML = optionsHtml;
-    el.fieldPartner.innerHTML = optionsHtml;
+    el.fieldParent1.innerHTML = `<option value="">— Не выбрана —</option>` + optionsItems;
+    el.fieldParent2.innerHTML = `<option value="">— Не выбран —</option>` + optionsItems;
+    el.fieldPartner.innerHTML = `<option value="">— Не выбран —</option>` + optionsItems;
 
     if (others.length > 0) {
       el.childrenCheckGroup.hidden = false;
@@ -1837,9 +1835,12 @@
 
     if (relationType === "child") {
       el.modalTitle.textContent = `Добавить ребёнка (${getPrimaryTitle(src)})`;
-      el.fieldParent1.value = src.id;
-      if (src.partnerId) {
-        el.fieldParent2.value = src.partnerId;
+      if (src.gender === "male") {
+        el.fieldParent2.value = src.id;
+        if (src.partnerId) el.fieldParent1.value = src.partnerId;
+      } else {
+        el.fieldParent1.value = src.id;
+        if (src.partnerId) el.fieldParent2.value = src.partnerId;
       }
     } else if (relationType === "partner") {
       el.modalTitle.textContent = `Добавить пару (${getPrimaryTitle(src)})`;
@@ -1880,8 +1881,11 @@
     setPhotoPreview(p.photo || "");
     populateRelationSelects(p.id);
 
-    el.fieldParent1.value = (p.parentIds && p.parentIds[0]) || "";
-    el.fieldParent2.value = (p.parentIds && p.parentIds[1]) || "";
+    const parents = (p.parentIds || []).map(getPersonById).filter(Boolean);
+    const mom = parents.find((pr) => pr.gender === "female") || parents.find((pr) => pr.gender !== "male") || null;
+    const dad = parents.find((pr) => pr !== mom) || null;
+    el.fieldParent1.value = (mom && mom.id) || "";
+    el.fieldParent2.value = (dad && dad.id) || "";
     el.fieldPartner.value = p.partnerId || "";
     el.deleteInModalBtn.hidden = false;
 
