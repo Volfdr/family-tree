@@ -1197,9 +1197,9 @@
           <div class="person-node__title-wrap">
             <div class="person-node__name">${escapeHtml(title)}</div>
             ${
-              hasExplicitName && roleText
+              !labelsHidden && hasExplicitName && roleText
                 ? `<span class="person-node__role">${escapeHtml(roleText)}</span>`
-                : !hasExplicitName && person.gender
+                : !labelsHidden && !hasExplicitName && person.gender
                 ? `<span class="person-node__role">${person.gender === "female" ? "Женщина" : "Мужчина"}</span>`
                 : ""
             }
@@ -1424,7 +1424,7 @@
           <div class="person-node__title-wrap">
             <div class="person-node__name">${escapeHtml(title)}</div>
             ${
-              hasName && roleText
+              !labelsHidden && hasName && roleText
                 ? `<span class="person-node__role" style="background: rgba(255,255,255,0.65);">${escapeHtml(roleText)}</span>`
                 : ""
             }
@@ -2574,7 +2574,7 @@
       labelsHidden = !labelsHidden;
       updateTopbarMode();
       renderTree();
-      el.listGrid.classList.toggle("is-labels-hidden", labelsHidden);
+      renderList();
     });
 
     // Модальное окно и фото
