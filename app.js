@@ -1381,6 +1381,7 @@
 
   // --- Рендеринг списка ---
   function renderList() {
+    el.listGrid.classList.toggle("is-labels-hidden", labelsHidden);
     const query = searchQuery.trim().toLowerCase();
     const filtered = state.people.filter((p) => {
       if (listGenderFilter !== "all" && p.gender !== listGenderFilter) return false;
@@ -2018,7 +2019,7 @@
     if (el.legendArrow) el.legendArrow.textContent = treeDirection === "fromSelf" ? "↑" : "↓";
     el.toggleDirectionBtn.classList.toggle("is-active", treeDirection === "fromSelf");
     el.toggleLabelsBtn.classList.toggle("is-active", labelsHidden);
-    el.labelsToggleText.textContent = labelsHidden ? "Показать подписи" : "Без подписей";
+    el.labelsToggleText.textContent = labelsHidden ? "Показать родство текстом" : "Без подписей родства";
 
     if (demo) {
       el.demoTopBtn.classList.add("btn--return");
@@ -2358,7 +2359,7 @@
       const title = getPrimaryTitle(p);
       ctx.fillText(title.slice(0, 20), x + 72, y + 20, CARD_W - 86);
 
-      if ((p.name || "").trim() && (p.role || "").trim()) {
+      if (!labelsHidden && (p.name || "").trim() && (p.role || "").trim()) {
         ctx.fillStyle = palette.ink;
         ctx.font = "600 11px Manrope, sans-serif";
         ctx.fillText(p.role.trim().slice(0, 22), x + 72, y + 42, CARD_W - 86);
@@ -2572,7 +2573,8 @@
     el.toggleLabelsBtn.addEventListener("click", () => {
       labelsHidden = !labelsHidden;
       updateTopbarMode();
-      el.canvasWorld.classList.toggle("is-labels-hidden", labelsHidden);
+      renderTree();
+      el.listGrid.classList.toggle("is-labels-hidden", labelsHidden);
     });
 
     // Модальное окно и фото

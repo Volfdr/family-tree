@@ -821,23 +821,8 @@ button {
   pointer-events: none;
 }
 
-.canvas-world.is-labels-hidden .person-node__title-wrap,
-.canvas-world.is-labels-hidden .person-node__meta {
-  display: none;
-}
-
-.canvas-world.is-labels-hidden .person-node__head {
-  justify-content: center;
-  height: 108px;
-}
-
-.canvas-world.is-labels-hidden .person-avatar {
-  width: 78px;
-  height: 78px;
-  font-size: 1.85rem;
-}
-
-.canvas-world.is-labels-hidden .self-star-badge span {
+.canvas-world.is-labels-hidden .person-node__role,
+.list-grid.is-labels-hidden .person-node__role {
   display: none;
 }
 
