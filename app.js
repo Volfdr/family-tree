@@ -2672,9 +2672,20 @@
       const pill = ev.target.closest(".role-pill");
       if (!pill) return;
       el.fieldRole.value = pill.dataset.role;
-      const curGender = el.personForm.querySelector('input[name="gender"]:checked')?.value;
-      if (!curGender && pill.dataset.gender) {
+      if (pill.dataset.gender) {
         setGenderRadio(pill.dataset.gender);
+      }
+    });
+
+    el.fieldRole.addEventListener("input", () => {
+      const checked = el.personForm.querySelector('input[name="gender"]:checked');
+      if (checked) return;
+      const val = el.fieldRole.value.trim().toLowerCase();
+      if (!val) return;
+      if (/^(мама|бабушка|прабабушка|тётя|тетя|сестра|дочь|дочка|жена|супруга|внучка|свекровь|тёща|теща|племянница)\b/.test(val)) {
+        setGenderRadio("female");
+      } else if (/^(папа|отец|дедушка|дед|прадедушка|прадед|дядя|брат|сын|муж|супруг|внук|свёкор|свекор|тесть|племянник)\b/.test(val)) {
+        setGenderRadio("male");
       }
     });
 
