@@ -200,8 +200,8 @@
         </div>
       </div>
 
-      <!-- Легенда цветов -->
-      <div class="legend-pill" aria-label="Обозначения цветов">
+      <!-- Легенда цветов и родства -->
+      <div class="legend-pill" aria-label="Обозначения цветов и связей">
         <span class="legend-item">
           <span class="legend-dot legend-dot--female"></span>
           Женщины
@@ -210,10 +210,36 @@
           <span class="legend-dot legend-dot--male"></span>
           Мужчины
         </span>
-        <span class="legend-item">
-          <span class="legend-dot legend-dot--neutral"></span>
-          Не указан
+        <span class="legend-divider" aria-hidden="true"></span>
+        <span class="legend-item" title="Брак или пара">
+          <span class="legend-symbol legend-symbol--heart">♥</span>
+          Пара
         </span>
+        <span class="legend-item" title="Стрелка указывает от родителей к детям">
+          <span id="legendArrow" class="legend-symbol legend-symbol--arrow">↑</span>
+          Дети
+        </span>
+        <span class="legend-item" title="Точка отсчёта — вы">
+          <span class="legend-symbol legend-symbol--self">★</span>
+          Я
+        </span>
+      </div>
+
+      <!-- Переключатели вида схемы -->
+      <div class="canvas-tools">
+        <button id="toggleDirectionBtn" class="pill-btn" type="button" title="Изменить направление дерева: от себя или от предков">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 4v12M6 8l4-4 4 4M6 12l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="directionLabel">От меня</span>
+        </button>
+        <button id="toggleLabelsBtn" class="pill-btn" type="button" title="Скрыть или показать подписи — родство видно по линиям и цветам">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z" stroke="currentColor" stroke-width="1.5"/>
+            <circle cx="10" cy="10" r="2.2" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span id="labelsToggleText">Без подписей</span>
+        </button>
       </div>
 
       <!-- Управление масштабом -->
@@ -320,7 +346,7 @@
           </div>
         </div>
 
-        <!-- Пол -->
+        <!-- Пол и отметка "Это я" -->
         <div class="form-group">
           <span class="form-label">Пол</span>
           <div class="gender-picker" role="radiogroup" aria-label="Пол">
@@ -346,6 +372,10 @@
               </span>
             </label>
           </div>
+          <label class="self-toggle">
+            <input id="fieldIsSelf" type="checkbox" />
+            <span>Это я (точка отсчёта дерева)</span>
+          </label>
         </div>
 
         <!-- Возраст и дата рождения -->

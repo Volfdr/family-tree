@@ -21,6 +21,8 @@
   let state = workspace.trees[0];
 
   let viewMode = "tree"; // "tree" | "list"
+  let treeDirection = "fromSelf"; // "fromSelf" (я сверху, родные вниз) | "ancestorsTop" (предки сверху)
+  let labelsHidden = false;
   let listGenderFilter = "all";
   let searchQuery = "";
   let selectedId = null;
@@ -88,6 +90,11 @@
     zoomOutBtn: document.getElementById("zoomOutBtn"),
     zoomResetBtn: document.getElementById("zoomResetBtn"),
     fitViewBtn: document.getElementById("fitViewBtn"),
+    toggleDirectionBtn: document.getElementById("toggleDirectionBtn"),
+    directionLabel: document.getElementById("directionLabel"),
+    legendArrow: document.getElementById("legendArrow"),
+    toggleLabelsBtn: document.getElementById("toggleLabelsBtn"),
+    labelsToggleText: document.getElementById("labelsToggleText"),
 
     genderFilterChips: document.getElementById("genderFilterChips"),
     listCountHint: document.getElementById("listCountHint"),
@@ -120,6 +127,7 @@
     fieldEducation: document.getElementById("fieldEducation"),
     fieldWork: document.getElementById("fieldWork"),
     fieldBio: document.getElementById("fieldBio"),
+    fieldIsSelf: document.getElementById("fieldIsSelf"),
     fieldParent1: document.getElementById("fieldParent1"),
     fieldParent2: document.getElementById("fieldParent2"),
     fieldPartner: document.getElementById("fieldPartner"),
@@ -254,6 +262,24 @@
     return state.people.filter((p) => Array.isArray(p.parentIds) && p.parentIds.includes(personId));
   }
 
+  function createSelfPerson() {
+    return {
+      id: uid(),
+      name: "",
+      role: "Я",
+      gender: "",
+      birthDate: "",
+      age: "",
+      photo: "",
+      education: "",
+      work: "",
+      bio: "",
+      parentIds: [],
+      partnerId: null,
+      isSelf: true
+    };
+  }
+
   // --- Пример семьи (реалистичный, без шаблонных текстов) ---
   function createDemoData() {
     return {
@@ -332,7 +358,7 @@
         {
           id: "demo_son",
           name: "Артём",
-          role: "Сын",
+          role: "Я",
           gender: "male",
           birthDate: "08.03.2005",
           age: "",
@@ -341,7 +367,8 @@
           work: "Стажёр-разработчик",
           bio: "Решил собрать историю всей семьи в одном месте.",
           parentIds: ["demo_dad", "demo_mom"],
-          partnerId: null
+          partnerId: null,
+          isSelf: true
         },
         {
           id: "demo_daughter",
@@ -381,7 +408,8 @@
         parentIds: Array.isArray(p.parentIds)
           ? p.parentIds.filter((pid) => pid !== p.id && ids.has(pid)).slice(0, 2)
           : [],
-        partnerId: p.partnerId && p.partnerId !== p.id && ids.has(p.partnerId) ? p.partnerId : null
+        partnerId: p.partnerId && p.partnerId !== p.id && ids.has(p.partnerId) ? p.partnerId : null,
+        isSelf: Boolean(p.isSelf)
       }));
 
     // Симметрия супружеских связей
@@ -539,8 +567,15 @@
       workspace = {
         activeTreeId: tid,
         lastUserTreeId: tid,
-        trees: [{ id: tid, title: "Семейное дерево", people: [] }]
+        trees: [{ id: tid, title: "Семейное дерево", people: [createSelfPerson()] }]
       };
+    } else {
+      // Если дерево пустое после прошлой версии — поставим стартовую карточку «Я»
+      workspace.trees.forEach((t) => {
+        if (t.people.length === 0) {
+          t.people.push(createSelfPerson());
+        }
+      });
     }
 
     // 2. Проверяем ссылку (#tree=...) — добавляем как отдельное дерево и открываем
@@ -867,8 +902,10 @@
 
       const shiftX = compIdx === 0 ? -((cMinX + cMaxX) / 2) : compOffsetX - cMinX;
 
+      const flipped = treeDirection === "fromSelf";
       genUnits.forEach((units, g) => {
-        const y = g * (CARD_H + LEVEL_GAP);
+        const visualRow = flipped ? numGens - 1 - g : g;
+        const y = visualRow * (CARD_H + LEVEL_GAP);
         units.forEach((u) => {
           const ux = u.x + shiftX;
           if (u.members.length === 2) {
@@ -929,12 +966,10 @@
     });
 
     childGroups.forEach((grp) => {
-      grp.childIds.forEach((cid) => {
-        edges.push({
-          type: "parent-child",
-          parentIds: grp.parentIds,
-          childId: cid
-        });
+      edges.push({
+        type: "family-branch",
+        parentIds: grp.parentIds,
+        childIds: grp.childIds
       });
     });
 
@@ -1004,11 +1039,92 @@
     return set;
   }
 
+  function getSelfBloodlineSet() {
+    const self = state.people.find((p) => p.isSelf);
+    if (!self) return new Set();
+    const set = new Set([self.id]);
+    if (self.partnerId) set.add(self.partnerId);
+    const up = [...(self.parentIds || [])];
+    while (up.length) {
+      const id = up.shift();
+      if (set.has(id)) continue;
+      set.add(id);
+      const p = getPersonById(id);
+      if (p && p.parentIds) up.push(...p.parentIds);
+    }
+    const down = getChildrenOf(self.id).map((c) => c.id);
+    while (down.length) {
+      const id = down.shift();
+      if (set.has(id)) continue;
+      set.add(id);
+      getChildrenOf(id).forEach((c) => down.push(c.id));
+    }
+    return set;
+  }
+
+  function getFamilyBranchGeometry(edge, positions, nodeHeights = null) {
+    const flipped = treeDirection === "fromSelf";
+    const getH = (id) => (nodeHeights && nodeHeights.get(id)) || CARD_H;
+    const childPositions = edge.childIds.map((cid) => ({ id: cid, pos: positions.get(cid) })).filter((c) => c.pos);
+    if (childPositions.length === 0) return null;
+
+    let startX;
+    let startY;
+    let clearanceY;
+
+    if (edge.parentIds.length === 2) {
+      const p1 = positions.get(edge.parentIds[0]);
+      const p2 = positions.get(edge.parentIds[1]);
+      if (p1 && p2) {
+        const h1 = getH(edge.parentIds[0]);
+        const h2 = getH(edge.parentIds[1]);
+        const p1Obj = getPersonById(edge.parentIds[0]);
+        const arePartners = p1Obj && p1Obj.partnerId === edge.parentIds[1] && Math.abs(p1.y - p2.y) < 10;
+        if (arePartners) {
+          const left = p1.x <= p2.x ? p1 : p2;
+          const right = p1.x <= p2.x ? p2 : p1;
+          const leftH = p1.x <= p2.x ? h1 : h2;
+          const rightH = p1.x <= p2.x ? h2 : h1;
+          const maxParentH = Math.max(leftH, rightH);
+          startX = (left.x + CARD_W + right.x) / 2;
+          startY = left.y + Math.min(leftH, rightH) / 2;
+          clearanceY = flipped ? left.y - LEVEL_GAP * 0.38 : left.y + maxParentH + LEVEL_GAP * 0.38;
+        } else {
+          startX = (p1.x + CARD_W / 2 + p2.x + CARD_W / 2) / 2;
+          startY = flipped ? Math.min(p1.y, p2.y) : Math.max(p1.y + h1, p2.y + h2);
+          clearanceY = flipped ? startY - LEVEL_GAP * 0.38 : startY + LEVEL_GAP * 0.38;
+        }
+      }
+    }
+    if (startX === undefined) {
+      const p1 = positions.get(edge.parentIds[0]);
+      if (!p1) return null;
+      const h1 = getH(edge.parentIds[0]);
+      startX = p1.x + CARD_W / 2;
+      startY = flipped ? p1.y : p1.y + h1;
+      clearanceY = flipped ? startY - LEVEL_GAP * 0.38 : startY + LEVEL_GAP * 0.38;
+    }
+
+    const childAnchors = childPositions.map((c) => ({
+      id: c.id,
+      x: c.pos.x + CARD_W / 2,
+      y: flipped ? c.pos.y + getH(c.id) : c.pos.y
+    }));
+
+    const childTargetYs = childAnchors.map((a) => (flipped ? a.y + LEVEL_GAP * 0.42 : a.y - LEVEL_GAP * 0.42));
+    const barY = flipped
+      ? Math.min(clearanceY, ...childTargetYs)
+      : Math.max(clearanceY, ...childTargetYs);
+
+    return { flipped, startX, startY, barY, childAnchors };
+  }
+
   function renderTree() {
     const hasPeople = state.people.length > 0;
     el.emptyState.hidden = hasPeople;
     el.nodesLayer.innerHTML = "";
     el.connectorsSvg.innerHTML = "";
+    el.canvasWorld.classList.toggle("is-labels-hidden", labelsHidden);
 
     layoutResult = computeTreeLayout(state.people);
     const { positions, edges, unlinkedHeaderPos } = layoutResult;
@@ -1018,6 +1134,7 @@
     const query = searchQuery.trim().toLowerCase();
     const activeFocusId = hoveredId || selectedId;
     const relatedSet = getRelatedIdSet(activeFocusId);
+    const bloodlineSet = getSelfBloodlineSet();
 
     // Заголовок для несвязанных людей (если есть)
     if (unlinkedHeaderPos) {
@@ -1030,89 +1147,9 @@
       el.nodesLayer.appendChild(badge);
     }
 
-    // Рендерим SVG-линии
-    const svgNs = "http://www.w3.org/2000/svg";
-    edges.forEach((edge) => {
-      if (edge.type === "partner") {
-        const a = positions.get(edge.from);
-        const b = positions.get(edge.to);
-        if (!a || !b) return;
-        const left = a.x <= b.x ? a : b;
-        const right = a.x <= b.x ? b : a;
-        const x1 = left.x + CARD_W;
-        const y1 = left.y + CARD_H / 2;
-        const x2 = right.x;
-        const y2 = right.y + CARD_H / 2;
-
-        const path = document.createElementNS(svgNs, "path");
-        path.setAttribute("d", `M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}`);
-        path.setAttribute("class", "tree-edge tree-edge--partner");
-
-        if (relatedSet) {
-          const isRel =
-            activeFocusId === edge.from ||
-            activeFocusId === edge.to;
-          path.classList.add(isRel ? "is-highlighted" : "is-dimmed");
-        }
-        el.connectorsSvg.appendChild(path);
-
-        const dot = document.createElementNS(svgNs, "circle");
-        dot.setAttribute("cx", String((x1 + x2) / 2));
-        dot.setAttribute("cy", String((y1 + y2) / 2));
-        dot.setAttribute("r", "4.5");
-        dot.setAttribute("class", "couple-heart");
-        el.connectorsSvg.appendChild(dot);
-      } else if (edge.type === "parent-child") {
-        const childPos = positions.get(edge.childId);
-        if (!childPos) return;
-        let startX;
-        let startY;
-
-        if (edge.parentIds.length === 2) {
-          const p1 = positions.get(edge.parentIds[0]);
-          const p2 = positions.get(edge.parentIds[1]);
-          if (p1 && p2) {
-            const p1Obj = getPersonById(edge.parentIds[0]);
-            const arePartners = p1Obj && p1Obj.partnerId === edge.parentIds[1] && Math.abs(p1.y - p2.y) < 10;
-            if (arePartners) {
-              const left = p1.x <= p2.x ? p1 : p2;
-              const right = p1.x <= p2.x ? p2 : p1;
-              startX = (left.x + CARD_W + right.x) / 2;
-              startY = left.y + CARD_H / 2;
-            } else {
-              startX = (p1.x + CARD_W / 2 + p2.x + CARD_W / 2) / 2;
-              startY = Math.max(p1.y, p2.y) + CARD_H;
-            }
-          }
-        }
-        if (startX === undefined) {
-          const p1 = positions.get(edge.parentIds[0]);
-          if (!p1) return;
-          startX = p1.x + CARD_W / 2;
-          startY = p1.y + CARD_H;
-        }
-
-        const endX = childPos.x + CARD_W / 2;
-        const endY = childPos.y;
-        const midY = startY + (endY - startY) * 0.52;
-
-        const path = document.createElementNS(svgNs, "path");
-        path.setAttribute(
-          "d",
-          `M ${startX} ${startY} C ${startX} ${midY}, ${endX} ${midY}, ${endX} ${endY}`
-        );
-        path.setAttribute("class", "tree-edge");
-
-        if (relatedSet) {
-          const isRel =
-            activeFocusId === edge.childId || edge.parentIds.includes(activeFocusId);
-          path.classList.add(isRel ? "is-highlighted" : "is-dimmed");
-        }
-        el.connectorsSvg.appendChild(path);
-      }
-    });
-
-    // Рендерим карточки узлов
+    // Сначала рендерим карточки узлов, чтобы знать их точную высоту для линий и стрелок
+    const nodeHeights = new Map();
+    const showSoleQuick = state.people.length <= 2;
     state.people.forEach((person) => {
       const pos = positions.get(person.id);
       if (!pos) return;
@@ -1129,6 +1166,8 @@
       card.style.left = `${pos.x}px`;
       card.style.top = `${pos.y}px`;
 
+      if (person.isSelf) card.classList.add("is-self");
+      if (showSoleQuick && (person.isSelf || state.people.length === 1)) card.classList.add("is-sole");
       if (selectedId === person.id) card.classList.add("is-selected");
 
       const title = getPrimaryTitle(person);
@@ -1152,6 +1191,7 @@
       const metaLines = getCardMetaLines(person);
 
       card.innerHTML = `
+        ${person.isSelf ? `<div class="self-star-badge" title="Это вы — начало дерева">★ <span>Я</span></div>` : ""}
         <div class="person-node__head">
           <div class="person-avatar">${renderAvatarHtml(person)}</div>
           <div class="person-node__title-wrap">
@@ -1204,6 +1244,106 @@
       });
 
       el.nodesLayer.appendChild(card);
+      nodeHeights.set(person.id, card.offsetHeight || CARD_H);
+    });
+
+    // Рендерим SVG-линии по фактическим размерам карточек
+    const svgNs = "http://www.w3.org/2000/svg";
+    edges.forEach((edge, edgeIdx) => {
+      if (edge.type === "partner") {
+        const a = positions.get(edge.from);
+        const b = positions.get(edge.to);
+        if (!a || !b) return;
+        const left = a.x <= b.x ? a : b;
+        const right = a.x <= b.x ? b : a;
+        const leftH = nodeHeights.get(a.x <= b.x ? edge.from : edge.to) || CARD_H;
+        const rightH = nodeHeights.get(a.x <= b.x ? edge.to : edge.from) || CARD_H;
+        const midH = Math.min(leftH, rightH) / 2;
+        const x1 = left.x + CARD_W;
+        const y1 = left.y + midH;
+        const x2 = right.x;
+        const y2 = right.y + midH;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+
+        const isRel = relatedSet ? activeFocusId === edge.from || activeFocusId === edge.to : false;
+        const isDim = Boolean(relatedSet && !isRel);
+
+        const path = document.createElementNS(svgNs, "path");
+        path.setAttribute("d", `M ${x1} ${y1} L ${x2} ${y2}`);
+        path.setAttribute("class", "tree-edge tree-edge--partner");
+        path.dataset.edgeIdx = String(edgeIdx);
+        if (isRel) path.classList.add("is-highlighted");
+        if (isDim) path.classList.add("is-dimmed");
+        el.connectorsSvg.appendChild(path);
+
+        const badge = document.createElementNS(svgNs, "circle");
+        badge.setAttribute("cx", String(mx));
+        badge.setAttribute("cy", String(my));
+        badge.setAttribute("r", "10");
+        badge.setAttribute("class", `couple-heart${isDim ? " is-dimmed" : ""}`);
+        badge.dataset.edgeIdx = String(edgeIdx);
+        el.connectorsSvg.appendChild(badge);
+
+        const heart = document.createElementNS(svgNs, "path");
+        heart.setAttribute(
+          "d",
+          `M ${mx} ${my + 4} C ${mx - 6} ${my - 0.2}, ${mx - 5.2} ${my - 5.2}, ${mx - 2.1} ${my - 5.2} C ${mx - 0.6} ${my - 5.2}, ${mx} ${my - 3.9}, ${mx} ${my - 3.1} C ${mx} ${my - 3.9}, ${mx + 0.6} ${my - 5.2}, ${mx + 2.1} ${my - 5.2} C ${mx + 5.2} ${my - 5.2}, ${mx + 6} ${my - 0.2}, ${mx} ${my + 4} Z`
+        );
+        heart.setAttribute("class", `couple-heart-glyph${isDim ? " is-dimmed" : ""}`);
+        heart.dataset.edgeIdx = String(edgeIdx);
+        el.connectorsSvg.appendChild(heart);
+      } else if (edge.type === "family-branch") {
+        const geom = getFamilyBranchGeometry(edge, positions, nodeHeights);
+        if (!geom) return;
+        const { flipped, startX, startY, barY, childAnchors } = geom;
+
+        const isRel = relatedSet
+          ? edge.parentIds.includes(activeFocusId) || edge.childIds.includes(activeFocusId)
+          : false;
+        const isDim = Boolean(relatedSet && !isRel);
+        const isBlood =
+          bloodlineSet.size > 0 &&
+          edge.parentIds.some((pid) => bloodlineSet.has(pid)) &&
+          edge.childIds.some((cid) => bloodlineSet.has(cid));
+
+        const buildPathD = () => {
+          const arrowStopOffset = flipped ? 7 : -7;
+          const xs = [startX, ...childAnchors.map((a) => a.x)];
+          const minX = Math.min(...xs);
+          const maxX = Math.max(...xs);
+          const parts = [];
+          parts.push(`M ${startX} ${startY} L ${startX} ${barY}`);
+          if (maxX - minX > 0.5) {
+            parts.push(`M ${minX} ${barY} L ${maxX} ${barY}`);
+          }
+          childAnchors.forEach((a) => {
+            parts.push(`M ${a.x} ${barY} L ${a.x} ${a.y + arrowStopOffset}`);
+          });
+          return parts.join(" ");
+        };
+
+        const path = document.createElementNS(svgNs, "path");
+        path.setAttribute("d", buildPathD());
+        path.setAttribute("class", `tree-edge${isBlood ? " tree-edge--bloodline" : ""}`);
+        path.dataset.edgeIdx = String(edgeIdx);
+        if (isRel) path.classList.add("is-highlighted");
+        if (isDim) path.classList.add("is-dimmed");
+        el.connectorsSvg.appendChild(path);
+
+        // Направленные стрелки от родителей к детям
+        childAnchors.forEach((a) => {
+          const tipY = a.y;
+          const baseY = flipped ? tipY + 8 : tipY - 8;
+          const arrow = document.createElementNS(svgNs, "polygon");
+          arrow.setAttribute("points", `${a.x},${tipY} ${a.x - 4.5},${baseY} ${a.x + 4.5},${baseY}`);
+          arrow.setAttribute("class", `edge-arrow${isBlood ? " edge-arrow--bloodline" : ""}`);
+          arrow.dataset.edgeIdx = String(edgeIdx);
+          if (isRel) arrow.classList.add("is-highlighted");
+          if (isDim) arrow.classList.add("is-dimmed");
+          el.connectorsSvg.appendChild(arrow);
+        });
+      }
     });
   }
 
@@ -1220,20 +1360,22 @@
       node.classList.toggle("is-dimmed", Boolean(relatedSet && !relatedSet.has(id)));
     });
 
-    const edgeEls = el.connectorsSvg.querySelectorAll(".tree-edge");
-    layoutResult.edges.forEach((edge, idx) => {
-      const path = edgeEls[idx];
-      if (!path) return;
+    el.connectorsSvg.querySelectorAll("[data-edge-idx]").forEach((svgEl) => {
+      const idx = Number(svgEl.dataset.edgeIdx);
+      const edge = layoutResult.edges[idx];
+      if (!edge) return;
       if (!relatedSet) {
-        path.classList.remove("is-highlighted", "is-dimmed");
+        svgEl.classList.remove("is-highlighted", "is-dimmed");
         return;
       }
       const isRel =
         edge.type === "partner"
           ? activeFocusId === edge.from || activeFocusId === edge.to
-          : activeFocusId === edge.childId || edge.parentIds.includes(activeFocusId);
-      path.classList.toggle("is-highlighted", isRel);
-      path.classList.toggle("is-dimmed", !isRel);
+          : edge.parentIds.includes(activeFocusId) || edge.childIds.includes(activeFocusId);
+      if (svgEl.classList.contains("tree-edge") || svgEl.classList.contains("edge-arrow")) {
+        svgEl.classList.toggle("is-highlighted", isRel);
+      }
+      svgEl.classList.toggle("is-dimmed", !isRel);
     });
   }
 
@@ -1679,6 +1821,7 @@
     el.modalTitle.textContent = "Добавить человека";
     el.personForm.reset();
     el.fieldId.value = "";
+    el.fieldIsSelf.checked = state.people.length === 0;
     el.deleteInModalBtn.hidden = true;
     setPhotoPreview("");
     setGenderRadio("");
@@ -1707,6 +1850,14 @@
       el.modalTitle.textContent = `Добавить родителя (${getPrimaryTitle(src)})`;
       const cb = el.childrenCheckboxes.querySelector(`input[value="${CSS.escape(src.id)}"]`);
       if (cb) cb.checked = true;
+      if (Array.isArray(src.parentIds) && src.parentIds.length === 1) {
+        const existingParent = getPersonById(src.parentIds[0]);
+        if (existingParent && !existingParent.partnerId) {
+          el.fieldPartner.value = existingParent.id;
+          if (existingParent.gender === "male") setGenderRadio("female");
+          else if (existingParent.gender === "female") setGenderRadio("male");
+        }
+      }
     }
   }
 
@@ -1723,6 +1874,7 @@
     el.fieldEducation.value = p.education || "";
     el.fieldWork.value = p.work || "";
     el.fieldBio.value = p.bio || "";
+    el.fieldIsSelf.checked = Boolean(p.isSelf);
     setGenderRadio(p.gender || "");
     setPhotoPreview(p.photo || "");
     populateRelationSelects(p.id);
@@ -1750,6 +1902,8 @@
 
     const newPartnerId = el.fieldPartner.value && el.fieldPartner.value !== id ? el.fieldPartner.value : null;
 
+    const isSelf = Boolean(el.fieldIsSelf.checked);
+
     const personData = {
       id,
       name: el.fieldName.value.trim(),
@@ -1762,8 +1916,15 @@
       work: el.fieldWork.value.trim(),
       bio: el.fieldBio.value.trim(),
       parentIds,
-      partnerId: newPartnerId
+      partnerId: newPartnerId,
+      isSelf
     };
+
+    if (isSelf) {
+      state.people.forEach((other) => {
+        if (other.id !== id) other.isSelf = false;
+      });
+    }
 
     // Если человек забыл заполнить и имя, и роль, дадим понятное обозначение
     if (!personData.name && !personData.role) {
@@ -1853,6 +2014,11 @@
     el.treeTitleInput.value = state.title;
     el.memberCountLabel.textContent = pluralPeople(state.people.length);
     el.saveStatus.textContent = demo ? "Образец" : "Сохранено";
+    el.directionLabel.textContent = treeDirection === "fromSelf" ? "От меня" : "Предки сверху";
+    if (el.legendArrow) el.legendArrow.textContent = treeDirection === "fromSelf" ? "↑" : "↓";
+    el.toggleDirectionBtn.classList.toggle("is-active", treeDirection === "fromSelf");
+    el.toggleLabelsBtn.classList.toggle("is-active", labelsHidden);
+    el.labelsToggleText.textContent = labelsHidden ? "Показать подписи" : "Без подписей";
 
     if (demo) {
       el.demoTopBtn.classList.add("btn--return");
@@ -1939,7 +2105,7 @@
 
   function createNewTree(titleRaw) {
     const cleanTitle = (titleRaw || "").trim().slice(0, 48) || `Дерево ${workspace.trees.length + 1}`;
-    const newTree = { id: treeUid(), title: cleanTitle, people: [] };
+    const newTree = { id: treeUid(), title: cleanTitle, people: [createSelfPerson()] };
     workspace.trees.push(newTree);
     el.treesDropdown.hidden = true;
     el.treesMenuBtn.setAttribute("aria-expanded", "false");
@@ -2012,6 +2178,8 @@
 
     // Линии
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const bloodlineSet = getSelfBloodlineSet();
     edges.forEach((edge) => {
       if (edge.type === "partner") {
         const a = positions.get(edge.from);
@@ -2023,47 +2191,75 @@
         const y1 = left.y + offsetY + CARD_H / 2;
         const x2 = right.x + offsetX;
         const y2 = right.y + offsetY + CARD_H / 2;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
 
-        ctx.save();
-        ctx.strokeStyle = "rgba(145, 114, 98, 0.55)";
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = "rgba(196, 104, 89, 0.65)";
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
-        ctx.restore();
-      } else if (edge.type === "parent-child") {
-        const ch = positions.get(edge.childId);
-        if (!ch) return;
-        let sx;
-        let sy;
-        if (edge.parentIds.length === 2) {
-          const p1 = positions.get(edge.parentIds[0]);
-          const p2 = positions.get(edge.parentIds[1]);
-          if (p1 && p2) {
-            const left = p1.x <= p2.x ? p1 : p2;
-            const right = p1.x <= p2.x ? p2 : p1;
-            sx = (left.x + CARD_W + right.x) / 2 + offsetX;
-            sy = left.y + offsetY + CARD_H / 2;
-          }
-        }
-        if (sx === undefined) {
-          const p1 = positions.get(edge.parentIds[0]);
-          if (!p1) return;
-          sx = p1.x + offsetX + CARD_W / 2;
-          sy = p1.y + offsetY + CARD_H;
-        }
-        const ex = ch.x + offsetX + CARD_W / 2;
-        const ey = ch.y + offsetY;
-        const my = sy + (ey - sy) * 0.52;
 
-        ctx.strokeStyle = "rgba(114, 102, 87, 0.45)";
-        ctx.lineWidth = 2.2;
+        ctx.fillStyle = "#fffdf9";
+        ctx.strokeStyle = "#d48274";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(mx, my, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#c46859";
+        ctx.font = "700 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("♥", mx, my + 0.5);
+      } else if (edge.type === "family-branch") {
+        const geom = getFamilyBranchGeometry(edge, positions);
+        if (!geom) return;
+        const { flipped, startX, startY, barY, childAnchors } = geom;
+        const isBlood =
+          bloodlineSet.size > 0 &&
+          edge.parentIds.some((pid) => bloodlineSet.has(pid)) &&
+          edge.childIds.some((cid) => bloodlineSet.has(cid));
+
+        const sx = startX + offsetX;
+        const sy = startY + offsetY;
+        const by = barY + offsetY;
+        const arrowStopOffset = flipped ? 7 : -7;
+        const xs = [sx, ...childAnchors.map((a) => a.x + offsetX)];
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+
+        ctx.strokeStyle = isBlood ? "rgba(82, 110, 88, 0.78)" : "rgba(102, 92, 78, 0.45)";
+        ctx.lineWidth = isBlood ? 2.6 : 2.2;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.bezierCurveTo(sx, my, ex, my, ex, ey);
+        ctx.lineTo(sx, by);
+        if (maxX - minX > 0.5) {
+          ctx.moveTo(minX, by);
+          ctx.lineTo(maxX, by);
+        }
+        childAnchors.forEach((a) => {
+          const ax = a.x + offsetX;
+          const ay = a.y + offsetY;
+          ctx.moveTo(ax, by);
+          ctx.lineTo(ax, ay + arrowStopOffset);
+        });
         ctx.stroke();
+
+        ctx.fillStyle = isBlood ? "rgba(82, 110, 88, 0.9)" : "rgba(102, 92, 78, 0.65)";
+        childAnchors.forEach((a) => {
+          const ax = a.x + offsetX;
+          const tipY = a.y + offsetY;
+          const baseY = flipped ? tipY + 8 : tipY - 8;
+          ctx.beginPath();
+          ctx.moveTo(ax, tipY);
+          ctx.lineTo(ax - 4.5, baseY);
+          ctx.lineTo(ax + 4.5, baseY);
+          ctx.closePath();
+          ctx.fill();
+        });
       }
     });
 
@@ -2358,12 +2554,25 @@
         showToast("Пример сброшен");
         return;
       }
-      if (state.people.length > 0 && !confirm("Очистить это дерево и начать с чистого листа?")) return;
-      state.people = [];
+      if (state.people.length > 0 && !confirm("Сбросить дерево и начать заново с карточки «Я»?")) return;
+      state.people = [createSelfPerson()];
       saveToLocalStorage();
       closeDrawer();
       refreshAll(true);
-      showToast("Дерево очищено");
+      showToast("Дерево сброшено к карточке «Я»");
+    });
+
+    el.toggleDirectionBtn.addEventListener("click", () => {
+      treeDirection = treeDirection === "fromSelf" ? "ancestorsTop" : "fromSelf";
+      updateTopbarMode();
+      renderTree();
+      fitToScreen(false);
+    });
+
+    el.toggleLabelsBtn.addEventListener("click", () => {
+      labelsHidden = !labelsHidden;
+      updateTopbarMode();
+      el.canvasWorld.classList.toggle("is-labels-hidden", labelsHidden);
     });
 
     // Модальное окно и фото
