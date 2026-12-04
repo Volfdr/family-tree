@@ -9,7 +9,7 @@
   const CARD_H = 136;
   const COUPLE_GAP = 36;
   const UNIT_GAP = 54;
-  const LEVEL_GAP = 104;
+  const LEVEL_GAP = 118;
 
   // --- Состояние приложения ---
   let workspace = {
@@ -845,9 +845,25 @@
 
       // Несколько итераций сглаживания (сверху вниз и снизу вверх)
       for (let pass = 0; pass < 4; pass++) {
-        // Сверху вниз: ориентируемся на родителей
+        // Сверху вниз: ориентируемся на родителей (и подстраиваем порядок внутри пары, чтобы ветки не перекрещивались)
         for (let g = 1; g < numGens; g++) {
           const units = genUnits[g];
+          const avgParentXForMember = (mid) => {
+            const p = byId.get(mid);
+            const xs = (p.parentIds || []).map((pid) => memberCenterX(pid, tempPos)).filter((v) => v !== null);
+            return xs.length > 0 ? xs.reduce((s, v) => s + v, 0) / xs.length : null;
+          };
+
+          units.forEach((u) => {
+            if (u.members.length === 2) {
+              const x0 = avgParentXForMember(u.members[0]);
+              const x1 = avgParentXForMember(u.members[1]);
+              if (x0 !== null && x1 !== null && x0 > x1 + 1) {
+                u.members = [u.members[1], u.members[0]];
+              }
+            }
+          });
+
           const targets = units.map((u, idx) => {
             const parentXs = [];
             u.members.forEach((mid) => {
@@ -1116,7 +1132,63 @@
       ? Math.min(clearanceY, ...childTargetYs)
       : Math.max(clearanceY, ...childTargetYs);
 
-    return { flipped, startX, startY, barY, childAnchors };
+    return { flipped, startX, startY, barY, clearanceY, childTargetYs, childAnchors };
+  }
+
+  function computeAllBranchGeometries(edges, positions, nodeHeights = null) {
+    const geoms = new Map();
+    const bands = new Map();
+
+    edges.forEach((edge, idx) => {
+      if (edge.type !== "family-branch") return;
+      const geom = getFamilyBranchGeometry(edge, positions, nodeHeights);
+      if (!geom) return;
+      const xs = [geom.startX, ...geom.childAnchors.map((a) => a.x)];
+      geom.minX = Math.min(...xs);
+      geom.maxX = Math.max(...xs);
+      geoms.set(idx, geom);
+
+      if (geom.maxX - geom.minX >= 2) {
+        const bandKey = positions.get(edge.parentIds[0])?.gen ?? 0;
+        if (!bands.has(bandKey)) bands.set(bandKey, []);
+        bands.get(bandKey).push(geom);
+      }
+    });
+
+    // Разводим горизонтальные перекладины разных семей по высоте, чтобы они никогда не сливались в одну линию
+    bands.forEach((list) => {
+      if (list.length <= 1) return;
+      list.sort((a, b) => a.minX - b.minX || a.maxX - b.maxX);
+      const laneIntervals = [];
+      list.forEach((geom) => {
+        let placedLane = -1;
+        for (let l = 0; l < laneIntervals.length; l++) {
+          const overlaps = laneIntervals[l].some(
+            (iv) => !(geom.maxX + 18 < iv.minX || geom.minX - 18 > iv.maxX)
+          );
+          if (!overlaps) {
+            placedLane = l;
+            laneIntervals[l].push({ minX: geom.minX, maxX: geom.maxX });
+            break;
+          }
+        }
+        if (placedLane === -1) {
+          placedLane = laneIntervals.length;
+          laneIntervals.push([{ minX: geom.minX, maxX: geom.maxX }]);
+        }
+        geom._lane = placedLane;
+      });
+
+      const totalLanes = laneIntervals.length;
+      if (totalLanes > 1) {
+        const step = Math.min(18, 36 / (totalLanes - 1));
+        list.forEach((geom) => {
+          geom.barY += (geom._lane - (totalLanes - 1) / 2) * step;
+        });
+      }
+    });
+
+    return geoms;
   }
 
   function renderTree() {
@@ -1249,6 +1321,7 @@
 
     // Рендерим SVG-линии по фактическим размерам карточек
     const svgNs = "http://www.w3.org/2000/svg";
+    const branchGeoms = computeAllBranchGeometries(edges, positions, nodeHeights);
     edges.forEach((edge, edgeIdx) => {
       if (edge.type === "partner") {
         const a = positions.get(edge.from);
@@ -1294,9 +1367,9 @@
         heart.dataset.edgeIdx = String(edgeIdx);
         el.connectorsSvg.appendChild(heart);
       } else if (edge.type === "family-branch") {
-        const geom = getFamilyBranchGeometry(edge, positions, nodeHeights);
+        const geom = branchGeoms.get(edgeIdx);
         if (!geom) return;
-        const { flipped, startX, startY, barY, childAnchors } = geom;
+        const { flipped, startX, startY, barY, minX, maxX, childAnchors } = geom;
 
         const isRel = relatedSet
           ? edge.parentIds.includes(activeFocusId) || edge.childIds.includes(activeFocusId)
@@ -1309,13 +1382,14 @@
 
         const buildPathD = () => {
           const arrowStopOffset = flipped ? 7 : -7;
-          const xs = [startX, ...childAnchors.map((a) => a.x)];
-          const minX = Math.min(...xs);
-          const maxX = Math.max(...xs);
           const parts = [];
+          if (childAnchors.length === 1 && maxX - minX < 1) {
+            parts.push(`M ${startX} ${startY} L ${startX} ${childAnchors[0].y + arrowStopOffset}`);
+            return parts.join(" ");
+          }
           parts.push(`M ${startX} ${startY} L ${startX} ${barY}`);
           if (maxX - minX > 0.5) {
-            parts.push(`M ${minX} ${barY} L ${maxX} ${barY}`);
+            parts.push(`M ${minX - 1.1} ${barY} L ${maxX + 1.1} ${barY}`);
           }
           childAnchors.forEach((a) => {
             parts.push(`M ${a.x} ${barY} L ${a.x} ${a.y + arrowStopOffset}`);
@@ -2182,10 +2256,11 @@
     ctx.fillText(state.title || "Семейное дерево", width / 2, 42);
 
     // Линии
-    ctx.lineCap = "round";
+    ctx.lineCap = "butt";
     ctx.lineJoin = "round";
     const bloodlineSet = getSelfBloodlineSet();
-    edges.forEach((edge) => {
+    const pngBranchGeoms = computeAllBranchGeometries(edges, positions, null);
+    edges.forEach((edge, edgeIdx) => {
       if (edge.type === "partner") {
         const a = positions.get(edge.from);
         const b = positions.get(edge.to);
@@ -2220,7 +2295,7 @@
         ctx.textBaseline = "middle";
         ctx.fillText("♥", mx, my + 0.5);
       } else if (edge.type === "family-branch") {
-        const geom = getFamilyBranchGeometry(edge, positions);
+        const geom = pngBranchGeoms.get(edgeIdx);
         if (!geom) return;
         const { flipped, startX, startY, barY, childAnchors } = geom;
         const isBlood =
