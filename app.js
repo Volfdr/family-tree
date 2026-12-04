@@ -9,7 +9,7 @@
   const CARD_H = 136;
   const COUPLE_GAP = 36;
   const UNIT_GAP = 54;
-  const LEVEL_GAP = 118;
+  const LEVEL_GAP = 132;
 
   // --- Состояние приложения ---
   let workspace = {
@@ -1181,14 +1181,88 @@
 
       const totalLanes = laneIntervals.length;
       if (totalLanes > 1) {
-        const step = Math.min(18, 36 / (totalLanes - 1));
+        const step = Math.min(24, 48 / (totalLanes - 1));
         list.forEach((geom) => {
           geom.barY += (geom._lane - (totalLanes - 1) / 2) * step;
+        });
+      }
+
+      if (list.length >= 2) {
+        const BRANCH_PALETTE = ["#4F6D57", "#A46243", "#4A728D", "#8B586F", "#7E6F44"];
+        list.forEach((geom, idx) => {
+          geom.branchColor = BRANCH_PALETTE[idx % BRANCH_PALETTE.length];
+        });
+
+        // Если вертикальный ствол одной ветки попадает точно на спуск к ребёнку другой ветки — сдвигаем ствол чуть в сторону
+        list.forEach((geom) => {
+          geom.trunkX = geom.startX;
+          const otherChildXs = [];
+          list.forEach((other) => {
+            if (other !== geom) {
+              other.childAnchors.forEach((a) => otherChildXs.push(a.x));
+            }
+          });
+          if (otherChildXs.some((cx) => Math.abs(cx - geom.trunkX) < 8)) {
+            const candidateRight = geom.startX + 14;
+            const candidateLeft = geom.startX - 14;
+            const freeRight = !otherChildXs.some((cx) => Math.abs(cx - candidateRight) < 8);
+            geom.trunkX = freeRight ? candidateRight : candidateLeft;
+          }
         });
       }
     });
 
     return geoms;
+  }
+
+  function buildBranchPathD(geom) {
+    const { flipped, startX, startY, barY, minX, maxX, childAnchors } = geom;
+    const trunkX = geom.trunkX !== undefined ? geom.trunkX : startX;
+    const arrowStopOffset = flipped ? 7 : -7;
+    if (childAnchors.length === 1 && Math.abs(childAnchors[0].x - startX) < 1 && Math.abs(trunkX - startX) < 1) {
+      return `M ${startX} ${startY} L ${startX} ${childAnchors[0].y + arrowStopOffset}`;
+    }
+
+    const dir = flipped ? -1 : 1;
+    const xsAll = [trunkX, ...childAnchors.map((a) => a.x)];
+    const hMin = Math.min(...xsAll);
+    const hMax = Math.max(...xsAll);
+    const r = Math.min(7, Math.max(0, (hMax - hMin) / 4));
+    const parts = [];
+
+    // Вертикальный ствол от родителей к перекладине (при необходимости с мягким отводом в сторону)
+    if (Math.abs(trunkX - startX) > 0.5) {
+      const jogY = startY + dir * 16;
+      parts.push(`M ${startX} ${startY} L ${startX} ${jogY} L ${trunkX} ${jogY} L ${trunkX} ${barY}`);
+    } else {
+      parts.push(`M ${startX} ${startY} L ${startX} ${barY}`);
+    }
+
+    // Горизонтальная перекладина и скруглённые спуски к детям
+    if (hMax - hMin > 0.5) {
+      const leftDrop = childAnchors.find((a) => Math.abs(a.x - hMin) < 0.5);
+      const rightDrop = childAnchors.find((a) => Math.abs(a.x - hMax) < 0.5);
+      const hStart = leftDrop && r > 1 ? hMin + r : hMin - 1.1;
+      const hEnd = rightDrop && r > 1 ? hMax - r : hMax + 1.1;
+      parts.push(`M ${hStart} ${barY} L ${hEnd} ${barY}`);
+
+      childAnchors.forEach((a) => {
+        const endY = a.y + arrowStopOffset;
+        if (leftDrop && a === leftDrop && r > 1) {
+          parts.push(`M ${a.x + r} ${barY} Q ${a.x} ${barY} ${a.x} ${barY + dir * r} L ${a.x} ${endY}`);
+        } else if (rightDrop && a === rightDrop && r > 1) {
+          parts.push(`M ${a.x - r} ${barY} Q ${a.x} ${barY} ${a.x} ${barY + dir * r} L ${a.x} ${endY}`);
+        } else {
+          parts.push(`M ${a.x} ${barY} L ${a.x} ${endY}`);
+        }
+      });
+    } else {
+      childAnchors.forEach((a) => {
+        parts.push(`M ${a.x} ${barY} L ${a.x} ${a.y + arrowStopOffset}`);
+      });
+    }
+
+    return parts.join(" ");
   }
 
   function renderTree() {
@@ -1369,7 +1443,7 @@
       } else if (edge.type === "family-branch") {
         const geom = branchGeoms.get(edgeIdx);
         if (!geom) return;
-        const { flipped, startX, startY, barY, minX, maxX, childAnchors } = geom;
+        const { flipped, childAnchors, branchColor } = geom;
 
         const isRel = relatedSet
           ? edge.parentIds.includes(activeFocusId) || edge.childIds.includes(activeFocusId)
@@ -1380,26 +1454,19 @@
           edge.parentIds.some((pid) => bloodlineSet.has(pid)) &&
           edge.childIds.some((cid) => bloodlineSet.has(cid));
 
-        const buildPathD = () => {
-          const arrowStopOffset = flipped ? 7 : -7;
-          const parts = [];
-          if (childAnchors.length === 1 && maxX - minX < 1) {
-            parts.push(`M ${startX} ${startY} L ${startX} ${childAnchors[0].y + arrowStopOffset}`);
-            return parts.join(" ");
-          }
-          parts.push(`M ${startX} ${startY} L ${startX} ${barY}`);
-          if (maxX - minX > 0.5) {
-            parts.push(`M ${minX - 1.1} ${barY} L ${maxX + 1.1} ${barY}`);
-          }
-          childAnchors.forEach((a) => {
-            parts.push(`M ${a.x} ${barY} L ${a.x} ${a.y + arrowStopOffset}`);
-          });
-          return parts.join(" ");
-        };
+        const pathD = buildBranchPathD(geom);
+
+        // Светлый зазор-мостик в точках пересечения разных веток
+        const halo = document.createElementNS(svgNs, "path");
+        halo.setAttribute("d", pathD);
+        halo.setAttribute("class", `tree-edge-halo${isDim ? " is-dimmed" : ""}`);
+        halo.dataset.edgeIdx = String(edgeIdx);
+        el.connectorsSvg.appendChild(halo);
 
         const path = document.createElementNS(svgNs, "path");
-        path.setAttribute("d", buildPathD());
+        path.setAttribute("d", pathD);
         path.setAttribute("class", `tree-edge${isBlood ? " tree-edge--bloodline" : ""}`);
+        if (branchColor) path.style.stroke = branchColor;
         path.dataset.edgeIdx = String(edgeIdx);
         if (isRel) path.classList.add("is-highlighted");
         if (isDim) path.classList.add("is-dimmed");
@@ -1412,6 +1479,7 @@
           const arrow = document.createElementNS(svgNs, "polygon");
           arrow.setAttribute("points", `${a.x},${tipY} ${a.x - 4.5},${baseY} ${a.x + 4.5},${baseY}`);
           arrow.setAttribute("class", `edge-arrow${isBlood ? " edge-arrow--bloodline" : ""}`);
+          if (branchColor) arrow.style.fill = branchColor;
           arrow.dataset.edgeIdx = String(edgeIdx);
           if (isRel) arrow.classList.add("is-highlighted");
           if (isDim) arrow.classList.add("is-dimmed");
@@ -2300,38 +2368,25 @@
       } else if (edge.type === "family-branch") {
         const geom = pngBranchGeoms.get(edgeIdx);
         if (!geom) return;
-        const { flipped, startX, startY, barY, childAnchors } = geom;
+        const { flipped, childAnchors, branchColor } = geom;
         const isBlood =
           bloodlineSet.size > 0 &&
           edge.parentIds.some((pid) => bloodlineSet.has(pid)) &&
           edge.childIds.some((cid) => bloodlineSet.has(cid));
 
-        const sx = startX + offsetX;
-        const sy = startY + offsetY;
-        const by = barY + offsetY;
-        const arrowStopOffset = flipped ? 7 : -7;
-        const xs = [sx, ...childAnchors.map((a) => a.x + offsetX)];
-        const minX = Math.min(...xs);
-        const maxX = Math.max(...xs);
+        const p2d = new Path2D(buildBranchPathD(geom));
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        ctx.strokeStyle = "#f3ede1";
+        ctx.lineWidth = 7;
+        ctx.stroke(p2d);
 
-        ctx.strokeStyle = isBlood ? "rgba(82, 110, 88, 0.78)" : "rgba(102, 92, 78, 0.45)";
+        ctx.strokeStyle = branchColor || (isBlood ? "rgba(82, 110, 88, 0.78)" : "rgba(102, 92, 78, 0.45)");
         ctx.lineWidth = isBlood ? 2.6 : 2.2;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx, by);
-        if (maxX - minX > 0.5) {
-          ctx.moveTo(minX, by);
-          ctx.lineTo(maxX, by);
-        }
-        childAnchors.forEach((a) => {
-          const ax = a.x + offsetX;
-          const ay = a.y + offsetY;
-          ctx.moveTo(ax, by);
-          ctx.lineTo(ax, ay + arrowStopOffset);
-        });
-        ctx.stroke();
+        ctx.stroke(p2d);
+        ctx.restore();
 
-        ctx.fillStyle = isBlood ? "rgba(82, 110, 88, 0.9)" : "rgba(102, 92, 78, 0.65)";
+        ctx.fillStyle = branchColor || (isBlood ? "rgba(82, 110, 88, 0.9)" : "rgba(102, 92, 78, 0.65)");
         childAnchors.forEach((a) => {
           const ax = a.x + offsetX;
           const tipY = a.y + offsetY;

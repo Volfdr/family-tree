@@ -692,9 +692,21 @@ button {
   stroke-width: 2.6;
 }
 
+.tree-edge-halo {
+  fill: none;
+  stroke: #f3ede1;
+  stroke-width: 7px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 0.3s var(--ease-smooth);
+}
+
+.tree-edge-halo.is-dimmed {
+  opacity: 0.2;
+}
+
 .tree-edge.is-highlighted {
-  stroke: var(--accent);
-  stroke-width: 3;
+  stroke-width: 3.2;
 }
 
 .tree-edge--partner.is-highlighted {
