@@ -2677,14 +2677,25 @@
       }
     });
 
+    const FEMALE_ROLES = new Set([
+      "мама", "мать", "бабушка", "прабабушка", "тётя", "тетя",
+      "сестра", "дочь", "дочка", "жена", "супруга", "внучка",
+      "свекровь", "тёща", "теща", "племянница", "невестка"
+    ]);
+    const MALE_ROLES = new Set([
+      "папа", "отец", "дедушка", "дед", "прадедушка", "прадед",
+      "дядя", "брат", "сын", "муж", "супруг", "внук",
+      "свёкор", "свекор", "тесть", "племянник", "зять"
+    ]);
+
     el.fieldRole.addEventListener("input", () => {
       const checked = el.personForm.querySelector('input[name="gender"]:checked');
       if (checked) return;
-      const val = el.fieldRole.value.trim().toLowerCase();
-      if (!val) return;
-      if (/^(мама|бабушка|прабабушка|тётя|тетя|сестра|дочь|дочка|жена|супруга|внучка|свекровь|тёща|теща|племянница)\b/.test(val)) {
+      const firstWord = el.fieldRole.value.trim().toLowerCase().split(/[\s,.;:()-]+/)[0];
+      if (!firstWord) return;
+      if (FEMALE_ROLES.has(firstWord)) {
         setGenderRadio("female");
-      } else if (/^(папа|отец|дедушка|дед|прадедушка|прадед|дядя|брат|сын|муж|супруг|внук|свёкор|свекор|тесть|племянник)\b/.test(val)) {
+      } else if (MALE_ROLES.has(firstWord)) {
         setGenderRadio("male");
       }
     });
