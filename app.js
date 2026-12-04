@@ -1597,6 +1597,25 @@
       nodeHeights.set(person.id, card.offsetHeight || CARD_H);
     });
 
+    // Выравниваем высоту карточек внутри каждого ряда, чтобы пары и поколения смотрелись ровно
+    const rowMaxH = new Map();
+    el.nodesLayer.querySelectorAll(".person-node").forEach((card) => {
+      const pos = positions.get(card.dataset.id);
+      if (!pos) return;
+      const rk = Math.round(pos.y);
+      const h = nodeHeights.get(card.dataset.id) || CARD_H;
+      if (h > (rowMaxH.get(rk) || 0)) rowMaxH.set(rk, h);
+    });
+    el.nodesLayer.querySelectorAll(".person-node").forEach((card) => {
+      const pos = positions.get(card.dataset.id);
+      if (!pos) return;
+      const maxH = rowMaxH.get(Math.round(pos.y));
+      if (maxH) {
+        card.style.minHeight = `${maxH}px`;
+        nodeHeights.set(card.dataset.id, maxH);
+      }
+    });
+
     // Рендерим SVG-линии по фактическим размерам карточек
     const svgNs = "http://www.w3.org/2000/svg";
     const branchGeoms = computeAllBranchGeometries(edges, positions, nodeHeights);
