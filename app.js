@@ -1,8 +1,10 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "family_tree_app_v2";
+  const STORAGE_KEY = "family_tree_app_v3";
+  const V2_STORAGE_KEY = "family_tree_app_v2";
   const LEGACY_STORAGE_KEY = "family_tree_app_v1";
+  const DEMO_TREE_ID = "__demo__";
   const CARD_W = 224;
   const CARD_H = 136;
   const COUPLE_GAP = 36;
@@ -10,10 +12,13 @@
   const LEVEL_GAP = 104;
 
   // --- Состояние приложения ---
-  let state = {
-    title: "Семейное дерево",
-    people: []
+  let workspace = {
+    activeTreeId: "tree_default",
+    lastUserTreeId: "tree_default",
+    trees: [{ id: "tree_default", title: "Семейное дерево", people: [] }]
   };
+  let demoTree = null;
+  let state = workspace.trees[0];
 
   let viewMode = "tree"; // "tree" | "list"
   let listGenderFilter = "all";
@@ -60,6 +65,13 @@
 
     addPersonBtn: document.getElementById("addPersonBtn"),
     demoTopBtn: document.getElementById("demoTopBtn"),
+    treesMenuBtn: document.getElementById("treesMenuBtn"),
+    treesCountBadge: document.getElementById("treesCountBadge"),
+    treesDropdown: document.getElementById("treesDropdown"),
+    treesList: document.getElementById("treesList"),
+    createTreeForm: document.getElementById("createTreeForm"),
+    newTreeNameInput: document.getElementById("newTreeNameInput"),
+    switchDemoItem: document.getElementById("switchDemoItem"),
     emptyAddBtn: document.getElementById("emptyAddBtn"),
     emptyDemoBtn: document.getElementById("emptyDemoBtn"),
 
@@ -391,9 +403,43 @@
     };
   }
 
+  function treeUid() {
+    return "t_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function isDemoMode() {
+    return workspace.activeTreeId === DEMO_TREE_ID;
+  }
+
+  function ensureDemoTree() {
+    if (!demoTree) {
+      const data = createDemoData();
+      demoTree = { id: DEMO_TREE_ID, title: "Пример дерева", people: data.people };
+    }
+    return demoTree;
+  }
+
+  function syncActiveState() {
+    if (isDemoMode()) {
+      state = ensureDemoTree();
+      return;
+    }
+    let found = workspace.trees.find((t) => t.id === workspace.activeTreeId);
+    if (!found) {
+      found = workspace.trees[0];
+      workspace.activeTreeId = found.id;
+    }
+    workspace.lastUserTreeId = found.id;
+    state = found;
+  }
+
   function saveToLocalStorage() {
+    if (isDemoMode()) {
+      el.saveStatus.textContent = "Образец";
+      return;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
       el.saveStatus.textContent = "Сохранено";
       el.saveStatus.style.opacity = "1";
     } catch (err) {
@@ -424,52 +470,107 @@
   }
 
   function loadInitialState() {
-    // 1. Проверяем ссылку (#tree=...)
-    const hash = window.location.hash || "";
-    if (hash.startsWith("#tree=")) {
-      try {
-        const parsed = decodeShareString(hash.slice(6));
-        const clean = sanitizeState(parsed);
-        if (clean) {
-          state = clean;
-          saveToLocalStorage();
-          history.replaceState(null, "", window.location.pathname + window.location.search);
-          showToast("Дерево загружено по ссылке");
-          return;
-        }
-      } catch (_) {
-        // Игнорируем повреждённый хэш
-      }
-    }
-
-    // 2. Проверяем localStorage
+    // 1. Загружаем сохранённый список деревьев (или мигрируем с прошлых версий)
+    let loadedWorkspace = false;
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const clean = sanitizeState(JSON.parse(saved));
-        if (clean) {
-          state = clean;
-          return;
+      const rawV3 = localStorage.getItem(STORAGE_KEY);
+      if (rawV3) {
+        const parsed = JSON.parse(rawV3);
+        if (parsed && Array.isArray(parsed.trees) && parsed.trees.length > 0) {
+          const cleanTrees = parsed.trees
+            .map((t) => {
+              const clean = sanitizeState(t);
+              if (!clean) return null;
+              return { id: String(t.id || treeUid()), title: clean.title, people: clean.people };
+            })
+            .filter(Boolean);
+          if (cleanTrees.length > 0) {
+            const firstId = cleanTrees[0].id;
+            const lastId = cleanTrees.some((t) => t.id === parsed.lastUserTreeId) ? parsed.lastUserTreeId : firstId;
+            const activeId =
+              parsed.activeTreeId === DEMO_TREE_ID || cleanTrees.some((t) => t.id === parsed.activeTreeId)
+                ? parsed.activeTreeId
+                : lastId;
+            workspace = { activeTreeId: activeId, lastUserTreeId: lastId, trees: cleanTrees };
+            loadedWorkspace = true;
+          }
         }
       }
-      // Если пользователь открывал прошлую версию и добавлял туда своих людей — перенесём их
-      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (legacy) {
-        const cleanLegacy = sanitizeState(JSON.parse(legacy));
-        const hasCustomPeople =
-          cleanLegacy && cleanLegacy.people.some((p) => !String(p.id).startsWith("demo_"));
-        if (hasCustomPeople) {
-          state = cleanLegacy;
-          saveToLocalStorage();
-          return;
+
+      if (!loadedWorkspace) {
+        const rawV2 = localStorage.getItem(V2_STORAGE_KEY);
+        if (rawV2) {
+          const cleanV2 = sanitizeState(JSON.parse(rawV2));
+          if (cleanV2) {
+            const tid = treeUid();
+            workspace = {
+              activeTreeId: tid,
+              lastUserTreeId: tid,
+              trees: [{ id: tid, title: cleanV2.title, people: cleanV2.people }]
+            };
+            loadedWorkspace = true;
+          }
+        }
+      }
+
+      if (!loadedWorkspace) {
+        const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (legacy) {
+          const cleanLegacy = sanitizeState(JSON.parse(legacy));
+          const hasCustomPeople =
+            cleanLegacy && cleanLegacy.people.some((p) => !String(p.id).startsWith("demo_"));
+          if (hasCustomPeople) {
+            const tid = treeUid();
+            workspace = {
+              activeTreeId: tid,
+              lastUserTreeId: tid,
+              trees: [{ id: tid, title: cleanLegacy.title, people: cleanLegacy.people }]
+            };
+            loadedWorkspace = true;
+          }
         }
       }
     } catch (_) {
       // Игнорируем ошибку чтения
     }
 
-    // 3. По умолчанию — пустой холст
-    state = { title: "Семейное дерево", people: [] };
+    if (!loadedWorkspace) {
+      const tid = treeUid();
+      workspace = {
+        activeTreeId: tid,
+        lastUserTreeId: tid,
+        trees: [{ id: tid, title: "Семейное дерево", people: [] }]
+      };
+    }
+
+    // 2. Проверяем ссылку (#tree=...) — добавляем как отдельное дерево и открываем
+    const hash = window.location.hash || "";
+    if (hash.startsWith("#tree=")) {
+      try {
+        const parsed = decodeShareString(hash.slice(6));
+        const clean = sanitizeState(parsed);
+        if (clean) {
+          const newId = treeUid();
+          // Если единственное дерево пустое, заменим его, иначе добавим рядом
+          if (workspace.trees.length === 1 && workspace.trees[0].people.length === 0) {
+            workspace.trees[0] = { id: workspace.trees[0].id, title: clean.title, people: clean.people };
+            workspace.activeTreeId = workspace.trees[0].id;
+            workspace.lastUserTreeId = workspace.trees[0].id;
+          } else {
+            workspace.trees.push({ id: newId, title: clean.title, people: clean.people });
+            workspace.activeTreeId = newId;
+            workspace.lastUserTreeId = newId;
+          }
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          showToast("Дерево загружено по ссылке");
+        }
+      } catch (_) {
+        // Игнорируем повреждённый хэш
+      }
+    }
+
+    syncActiveState();
+    if (!isDemoMode()) saveToLocalStorage();
   }
 
   // --- Сжатие загружаемых фотографий ---
@@ -1746,9 +1847,126 @@
     if (!isTree) renderList();
   }
 
-  function refreshAll(shouldFit = false) {
+  function updateTopbarMode() {
+    const demo = isDemoMode();
+    el.treeTitleInput.readOnly = demo;
     el.treeTitleInput.value = state.title;
     el.memberCountLabel.textContent = pluralPeople(state.people.length);
+    el.saveStatus.textContent = demo ? "Образец" : "Сохранено";
+
+    if (demo) {
+      el.demoTopBtn.classList.add("btn--return");
+      el.demoTopBtn.title = "Вернуться к своему дереву";
+      el.demoTopBtn.innerHTML = `
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M12.5 5L7.5 10l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>К моему дереву</span>
+      `;
+    } else {
+      el.demoTopBtn.classList.remove("btn--return");
+      el.demoTopBtn.title = "Посмотреть готовый пример семейного дерева";
+      el.demoTopBtn.innerHTML = `
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10 16V9M10 11.5C10 8.5 7 7.5 5 6M10 10C10 7.5 13 6.5 15 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="10" cy="5.5" r="2" stroke="currentColor" stroke-width="1.4"/>
+          <circle cx="5" cy="5.5" r="1.7" stroke="currentColor" stroke-width="1.4"/>
+          <circle cx="15" cy="5" r="1.7" stroke="currentColor" stroke-width="1.4"/>
+        </svg>
+        <span>Пример дерева</span>
+      `;
+    }
+  }
+
+  function renderTreesMenu() {
+    el.treesCountBadge.textContent = String(workspace.trees.length);
+    el.treesList.innerHTML = "";
+    const canDelete = workspace.trees.length > 1;
+
+    workspace.trees.forEach((t) => {
+      const row = document.createElement("div");
+      const active = workspace.activeTreeId === t.id;
+      row.className = `tree-item${active ? " is-active" : ""}`;
+      row.innerHTML = `
+        <button class="tree-item__select" type="button">
+          <span class="tree-item__name">${escapeHtml(t.title || "Семейное дерево")}</span>
+          <span class="tree-item__meta">${pluralPeople(t.people.length)}${active ? " · открыто" : ""}</span>
+        </button>
+        ${
+          canDelete
+            ? `<button class="tree-item__del" type="button" title="Удалить это дерево" aria-label="Удалить дерево">
+                <svg viewBox="0 0 20 20" fill="none" width="15" height="15"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>`
+            : ""
+        }
+      `;
+
+      row.querySelector(".tree-item__select").addEventListener("click", () => {
+        el.treesDropdown.hidden = true;
+        el.treesMenuBtn.setAttribute("aria-expanded", "false");
+        switchToTree(t.id);
+      });
+
+      const delBtn = row.querySelector(".tree-item__del");
+      if (delBtn) {
+        delBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          deleteUserTree(t.id);
+        });
+      }
+
+      el.treesList.appendChild(row);
+    });
+
+    el.switchDemoItem.classList.toggle("is-active", isDemoMode());
+  }
+
+  function switchToTree(treeId) {
+    if (workspace.activeTreeId === treeId) return;
+    workspace.activeTreeId = treeId;
+    syncActiveState();
+    closeDrawer();
+    selectedId = null;
+    hoveredId = null;
+    searchQuery = "";
+    el.searchInput.value = "";
+    if (!isDemoMode()) {
+      saveToLocalStorage();
+    }
+    refreshAll(true);
+    showToast(isDemoMode() ? "Открыт пример дерева" : `Открыто дерево «${state.title}»`);
+  }
+
+  function createNewTree(titleRaw) {
+    const cleanTitle = (titleRaw || "").trim().slice(0, 48) || `Дерево ${workspace.trees.length + 1}`;
+    const newTree = { id: treeUid(), title: cleanTitle, people: [] };
+    workspace.trees.push(newTree);
+    el.treesDropdown.hidden = true;
+    el.treesMenuBtn.setAttribute("aria-expanded", "false");
+    switchToTree(newTree.id);
+    showToast(`Создано дерево «${cleanTitle}»`);
+  }
+
+  function deleteUserTree(treeId) {
+    if (workspace.trees.length <= 1) return;
+    const target = workspace.trees.find((t) => t.id === treeId);
+    if (!target) return;
+    if (!confirm(`Удалить дерево «${target.title}»?`)) return;
+
+    workspace.trees = workspace.trees.filter((t) => t.id !== treeId);
+    if (workspace.activeTreeId === treeId || workspace.lastUserTreeId === treeId) {
+      workspace.activeTreeId = workspace.trees[0].id;
+      workspace.lastUserTreeId = workspace.trees[0].id;
+    }
+    syncActiveState();
+    saveToLocalStorage();
+    refreshAll(true);
+    showToast("Дерево удалено");
+  }
+
+  function refreshAll(shouldFit = false) {
+    updateTopbarMode();
+    renderTreesMenu();
     renderTree();
     renderList();
     if (shouldFit || !hasFittedOnce) {
@@ -1968,8 +2186,10 @@
   // --- События интерфейса ---
   function bindEvents() {
     el.treeTitleInput.addEventListener("input", () => {
+      if (isDemoMode()) return;
       state.title = el.treeTitleInput.value.trim() || "Семейное дерево";
       saveToLocalStorage();
+      renderTreesMenu();
     });
 
     el.viewTreeBtn.addEventListener("click", () => setViewMode("tree"));
@@ -1989,24 +2209,49 @@
       renderList();
     });
 
-    function loadDemoExample() {
-      if (state.people.length > 0 && !confirm("Заменить текущее дерево примером семьи?")) return;
-      state = createDemoData();
-      saveToLocalStorage();
-      closeDrawer();
-      setViewMode("tree");
-      refreshAll(true);
-      showToast("Загружен пример дерева");
+    function toggleDemoMode() {
+      if (isDemoMode()) {
+        const backId = workspace.lastUserTreeId || workspace.trees[0].id;
+        switchToTree(backId);
+      } else {
+        switchToTree(DEMO_TREE_ID);
+      }
     }
 
     el.addPersonBtn.addEventListener("click", openAddModal);
-    el.demoTopBtn.addEventListener("click", loadDemoExample);
+    el.demoTopBtn.addEventListener("click", toggleDemoMode);
     el.emptyAddBtn.addEventListener("click", openAddModal);
-    el.emptyDemoBtn.addEventListener("click", loadDemoExample);
+    el.emptyDemoBtn.addEventListener("click", () => switchToTree(DEMO_TREE_ID));
+
+    // Меню переключения деревьев
+    el.treesMenuBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      el.saveDropdown.hidden = true;
+      el.saveMenuBtn.setAttribute("aria-expanded", "false");
+      const isHidden = el.treesDropdown.hidden;
+      el.treesDropdown.hidden = !isHidden;
+      el.treesMenuBtn.setAttribute("aria-expanded", String(isHidden));
+      if (isHidden) renderTreesMenu();
+    });
+
+    el.createTreeForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const val = el.newTreeNameInput.value;
+      el.newTreeNameInput.value = "";
+      createNewTree(val);
+    });
+
+    el.switchDemoItem.addEventListener("click", () => {
+      el.treesDropdown.hidden = true;
+      el.treesMenuBtn.setAttribute("aria-expanded", "false");
+      switchToTree(DEMO_TREE_ID);
+    });
 
     // Меню сохранения
     el.saveMenuBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
+      el.treesDropdown.hidden = true;
+      el.treesMenuBtn.setAttribute("aria-expanded", "false");
       const isHidden = el.saveDropdown.hidden;
       el.saveDropdown.hidden = !isHidden;
       el.saveMenuBtn.setAttribute("aria-expanded", String(isHidden));
@@ -2017,11 +2262,16 @@
         el.saveDropdown.hidden = true;
         el.saveMenuBtn.setAttribute("aria-expanded", "false");
       }
+      if (!el.treesDropdown.hidden && !ev.target.closest(".trees-menu-wrap")) {
+        el.treesDropdown.hidden = true;
+        el.treesMenuBtn.setAttribute("aria-expanded", "false");
+      }
     });
 
     el.exportJsonBtn.addEventListener("click", () => {
       el.saveDropdown.hidden = true;
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const exportObj = { title: state.title, people: state.people };
+      const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -2044,8 +2294,17 @@
         const text = await file.text();
         const clean = sanitizeState(JSON.parse(text));
         if (!clean) throw new Error("invalid");
-        state = clean;
+        const newId = treeUid();
+        if (workspace.trees.length === 1 && workspace.trees[0].people.length === 0) {
+          workspace.trees[0] = { id: workspace.trees[0].id, title: clean.title, people: clean.people };
+          workspace.activeTreeId = workspace.trees[0].id;
+        } else {
+          workspace.trees.push({ id: newId, title: clean.title, people: clean.people });
+          workspace.activeTreeId = newId;
+        }
+        syncActiveState();
         saveToLocalStorage();
+        closeDrawer();
         refreshAll(true);
         showToast("Дерево загружено из файла");
       } catch (_) {
@@ -2055,7 +2314,8 @@
 
     el.copyShareLinkBtn.addEventListener("click", async () => {
       el.saveDropdown.hidden = true;
-      let token = encodeShareString(state);
+      const shareObj = { title: state.title, people: state.people };
+      let token = encodeShareString(shareObj);
       let strippedPhotos = false;
       if (token.length > 24000) {
         const lite = {
@@ -2085,13 +2345,21 @@
 
     el.resetDemoBtn.addEventListener("click", () => {
       el.saveDropdown.hidden = true;
-      loadDemoExample();
+      switchToTree(DEMO_TREE_ID);
     });
 
     el.clearTreeBtn.addEventListener("click", () => {
       el.saveDropdown.hidden = true;
-      if (state.people.length > 0 && !confirm("Очистить всё дерево и начать с чистого листа?")) return;
-      state = { title: "Семейное дерево", people: [] };
+      if (isDemoMode()) {
+        demoTree = null;
+        syncActiveState();
+        closeDrawer();
+        refreshAll(true);
+        showToast("Пример сброшен");
+        return;
+      }
+      if (state.people.length > 0 && !confirm("Очистить это дерево и начать с чистого листа?")) return;
+      state.people = [];
       saveToLocalStorage();
       closeDrawer();
       refreshAll(true);
@@ -2166,6 +2434,7 @@
         if (!el.personModal.hidden) closeModal();
         else if (el.detailDrawer.classList.contains("is-open")) closeDrawer();
         else if (!el.saveDropdown.hidden) el.saveDropdown.hidden = true;
+        else if (!el.treesDropdown.hidden) el.treesDropdown.hidden = true;
       }
     });
 

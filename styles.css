@@ -66,6 +66,11 @@ body {
   overflow: hidden;
 }
 
+body {
+  display: flex;
+  flex-direction: column;
+}
+
 button,
 input,
 select,
@@ -361,6 +366,154 @@ button {
   background: var(--danger-soft);
 }
 
+.btn--sm {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 0.8rem;
+  border-radius: 9px;
+}
+
+.btn--return {
+  background: var(--accent-soft);
+  border-color: rgba(82, 110, 88, 0.32);
+  color: var(--accent-hover);
+}
+
+.btn--return:hover {
+  background: rgba(82, 110, 88, 0.2);
+  border-color: var(--accent);
+}
+
+/* Переключатель деревьев */
+.trees-menu-wrap {
+  position: relative;
+}
+
+.trees-btn {
+  padding: 0 11px;
+  gap: 6px;
+}
+
+.trees-count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(82, 110, 88, 0.14);
+  color: var(--accent-hover);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.trees-dropdown {
+  left: 0;
+  right: auto;
+  width: 300px;
+  padding: 8px;
+}
+
+.dropdown__header {
+  padding: 4px 8px 6px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-faint);
+}
+
+.trees-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  transition: background-color 0.18s ease;
+}
+
+.tree-item:hover {
+  background: var(--surface-muted);
+}
+
+.tree-item.is-active {
+  background: var(--accent-soft);
+}
+
+.tree-item__select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tree-item__name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-item__meta {
+  font-size: 0.73rem;
+  color: var(--ink-faint);
+}
+
+.tree-item__del {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--ink-faint);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.tree-item__del:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.create-tree-form {
+  display: flex;
+  gap: 6px;
+  padding: 4px 2px 2px;
+}
+
+.create-tree-form input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: #fffefb;
+  font-size: 0.82rem;
+}
+
+.create-tree-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;
@@ -468,7 +621,8 @@ button {
 .workspace {
   position: relative;
   z-index: 10;
-  height: calc(100vh - 68px);
+  flex: 1;
+  min-height: 0;
   width: 100%;
 }
 
@@ -1625,20 +1779,20 @@ button {
   .search-box input:focus {
     width: 100%;
   }
-
-  .workspace {
-    height: calc(100vh - 114px);
-  }
 }
 
 @media (max-width: 640px) {
   .brand__title-input {
-    width: 165px;
-    font-size: 1.2rem;
+    width: 140px;
+    font-size: 1.15rem;
   }
 
-  .btn--ghost span {
+  .btn--ghost:not(.btn--return) > span:not(.trees-count-badge) {
     display: none;
+  }
+
+  .trees-dropdown {
+    width: min(300px, calc(100vw - 24px));
   }
 
   .form-top-row {

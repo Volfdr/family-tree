@@ -63,6 +63,29 @@
           </div>
         </div>
       </div>
+
+      <div class="trees-menu-wrap">
+        <button id="treesMenuBtn" class="btn btn--ghost trees-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Переключаться между деревьями">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4 6h12M4 10h12M4 14h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span>Деревья</span>
+          <span id="treesCountBadge" class="trees-count-badge">1</span>
+        </button>
+        <div id="treesDropdown" class="dropdown trees-dropdown" hidden>
+          <div class="dropdown__header">Мои деревья</div>
+          <div id="treesList" class="trees-list"></div>
+          <form id="createTreeForm" class="create-tree-form">
+            <input id="newTreeNameInput" type="text" placeholder="Новое дерево..." maxlength="48" autocomplete="off" />
+            <button class="btn btn--primary btn--sm" type="submit">Создать</button>
+          </form>
+          <div class="dropdown__divider"></div>
+          <button id="switchDemoItem" class="dropdown__item" type="button">
+            <span>Пример дерева</span>
+            <small>Готовый образец из 4 поколений</small>
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="topbar__center">
