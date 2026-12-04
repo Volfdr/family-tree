@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "family_tree_app_v1";
+  const STORAGE_KEY = "family_tree_app_v2";
+  const LEGACY_STORAGE_KEY = "family_tree_app_v1";
   const CARD_W = 224;
   const CARD_H = 136;
   const COUPLE_GAP = 36;
@@ -58,6 +59,7 @@
     clearTreeBtn: document.getElementById("clearTreeBtn"),
 
     addPersonBtn: document.getElementById("addPersonBtn"),
+    demoTopBtn: document.getElementById("demoTopBtn"),
     emptyAddBtn: document.getElementById("emptyAddBtn"),
     emptyDemoBtn: document.getElementById("emptyDemoBtn"),
 
@@ -450,13 +452,24 @@
           return;
         }
       }
+      // Если пользователь открывал прошлую версию и добавлял туда своих людей — перенесём их
+      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy) {
+        const cleanLegacy = sanitizeState(JSON.parse(legacy));
+        const hasCustomPeople =
+          cleanLegacy && cleanLegacy.people.some((p) => !String(p.id).startsWith("demo_"));
+        if (hasCustomPeople) {
+          state = cleanLegacy;
+          saveToLocalStorage();
+          return;
+        }
+      }
     } catch (_) {
       // Игнорируем ошибку чтения
     }
 
-    // 3. Первый запуск — мягкий пример
-    state = createDemoData();
-    saveToLocalStorage();
+    // 3. По умолчанию — пустой холст
+    state = { title: "Семейное дерево", people: [] };
   }
 
   // --- Сжатие загружаемых фотографий ---
@@ -1976,14 +1989,20 @@
       renderList();
     });
 
-    el.addPersonBtn.addEventListener("click", openAddModal);
-    el.emptyAddBtn.addEventListener("click", openAddModal);
-    el.emptyDemoBtn.addEventListener("click", () => {
+    function loadDemoExample() {
+      if (state.people.length > 0 && !confirm("Заменить текущее дерево примером семьи?")) return;
       state = createDemoData();
       saveToLocalStorage();
+      closeDrawer();
+      setViewMode("tree");
       refreshAll(true);
-      showToast("Загружен пример семьи");
-    });
+      showToast("Загружен пример дерева");
+    }
+
+    el.addPersonBtn.addEventListener("click", openAddModal);
+    el.demoTopBtn.addEventListener("click", loadDemoExample);
+    el.emptyAddBtn.addEventListener("click", openAddModal);
+    el.emptyDemoBtn.addEventListener("click", loadDemoExample);
 
     // Меню сохранения
     el.saveMenuBtn.addEventListener("click", (ev) => {
@@ -2066,12 +2085,7 @@
 
     el.resetDemoBtn.addEventListener("click", () => {
       el.saveDropdown.hidden = true;
-      if (state.people.length > 0 && !confirm("Заменить текущее дерево примером семьи?")) return;
-      state = createDemoData();
-      saveToLocalStorage();
-      closeDrawer();
-      refreshAll(true);
-      showToast("Загружен пример семьи");
+      loadDemoExample();
     });
 
     el.clearTreeBtn.addEventListener("click", () => {

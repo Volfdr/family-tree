@@ -85,6 +85,16 @@
     </div>
 
     <div class="topbar__right">
+      <button id="demoTopBtn" class="btn btn--ghost" type="button" title="Посмотреть готовый пример семейного дерева">
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10 16V9M10 11.5C10 8.5 7 7.5 5 6M10 10C10 7.5 13 6.5 15 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="10" cy="5.5" r="2" stroke="currentColor" stroke-width="1.4"/>
+          <circle cx="5" cy="5.5" r="1.7" stroke="currentColor" stroke-width="1.4"/>
+          <circle cx="15" cy="5" r="1.7" stroke="currentColor" stroke-width="1.4"/>
+        </svg>
+        <span>Пример дерева</span>
+      </button>
+
       <div class="save-menu-wrap">
         <button id="saveMenuBtn" class="btn btn--ghost" type="button" aria-haspopup="true" aria-expanded="false">
           <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -112,8 +122,8 @@
           </button>
           <div class="dropdown__divider"></div>
           <button id="resetDemoBtn" class="dropdown__item" type="button">
-            <span>Показать пример семьи</span>
-            <small>Загрузить образец из 3 поколений</small>
+            <span>Пример дерева</span>
+            <small>Загрузить образец из 4 поколений</small>
           </button>
           <button id="clearTreeBtn" class="dropdown__item dropdown__item--danger" type="button">
             <span>Очистить всё</span>
@@ -161,8 +171,8 @@
           <h2>Здесь пока пусто</h2>
           <p>Добавьте первого человека — например, себя, маму или бабушку — и дерево начнёт складываться.</p>
           <div class="empty-state__actions">
-            <button id="emptyAddBtn" class="btn btn--primary" type="button">Добавить человека</button>
-            <button id="emptyDemoBtn" class="btn btn--ghost" type="button">Загрузить пример</button>
+            <button id="emptyAddBtn" class="btn btn--primary" type="button">Добавить</button>
+            <button id="emptyDemoBtn" class="btn btn--ghost" type="button">Пример дерева</button>
           </div>
         </div>
       </div>
